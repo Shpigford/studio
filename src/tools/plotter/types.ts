@@ -24,7 +24,8 @@ export type PlotterShapePrimitive = {
 
 export type PlotterPathPrimitive = {
   type: 'path'
-  points: PlotterPoint[]
+  // Interleaved x, y pairs keep worker copies cheap without rounding coordinates.
+  points: Float64Array
   closed: boolean
   color: string
   strokeWeight: number

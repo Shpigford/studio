@@ -1,9 +1,32 @@
-import { Suspense, lazy } from "react"
+import { useState, useEffect, type ComponentType } from "react"
 import { Routes, Route, Navigate } from "react-router-dom"
 import { AppShell } from "@/components/app-shell"
 import { tools, pages } from "@/tools/registry"
 
-const Home = lazy(() => import("@/tools/home"))
+import Home from "@/tools/home"
+import type { ToolDefinition } from "@/types/tools"
+
+// Mount on import completion without waiting for Suspense's fallback throttle.
+const loaded = new Map<string, ComponentType>()
+
+function ToolRoute({ tool }: { tool: ToolDefinition }) {
+  const [Component, setComponent] = useState(() => loaded.get(tool.id))
+  const [error, setError] = useState<unknown>()
+  useEffect(() => {
+    if (Component) return
+    let active = true
+    tool.load().then(({ default: View }) => {
+      loaded.set(tool.id, View)
+      if (active) setComponent(() => View)
+    }, (reason) => {
+      if (active) setError(reason)
+    })
+    return () => { active = false }
+  }, [tool, Component])
+
+  if (error) throw error
+  return Component ? <Component /> : <ToolLoading />
+}
 
 function ToolLoading() {
   return (
@@ -22,24 +45,13 @@ function ToolLoading() {
 export default function App() {
   return (
     <Routes>
-      <Route
-        path="/"
-        element={
-          <Suspense fallback={<ToolLoading />}>
-            <Home />
-          </Suspense>
-        }
-      />
+      <Route path="/" element={<Home />} />
       <Route element={<AppShell />}>
         {[...tools, ...pages].map((tool) => (
           <Route
             key={tool.id}
             path={tool.id}
-            element={
-              <Suspense fallback={<ToolLoading />}>
-                <tool.component />
-              </Suspense>
-            }
+            element={<ToolRoute key={tool.id} tool={tool} />}
           />
         ))}
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,3 +1,4 @@
+import type { SvgJob } from "./svg-job"
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 
 /** Generate a filename like `topo-2026-03-15-a3f9b2.png`. */
@@ -20,9 +21,30 @@ export function exportPNG(canvas: HTMLCanvasElement, filename: string): void {
   }, "image/png");
 }
 
-/** Export SVG string via anchor download. */
-export function exportSVG(svgString: string, filename: string): void {
-  const blob = new Blob([svgString], { type: "image/svg+xml" });
+// One worker per download. Termination also releases large temporary SVG strings.
+async function svgBlob(job: SvgJob): Promise<Blob | null> {
+  let worker: Worker | undefined
+  try {
+    const thread = new Worker(new URL("./svg.worker.ts", import.meta.url), { type: "module" })
+    worker = thread
+    return await new Promise<Blob | null>((resolve, reject) => {
+      thread.onmessage = event => resolve(event.data)
+      thread.onerror = thread.onmessageerror = reject
+      thread.postMessage(job)
+    })
+  } catch {
+    const { renderSvg } = await import("./svg-job")
+    const svg = renderSvg(job)
+    return svg ? new Blob([svg], { type: "image/svg+xml" }) : null
+  } finally {
+    worker?.terminate()
+  }
+}
+
+export async function exportSVG(job: SvgJob) {
+  const filename = generateFilename(job.tool, "svg")
+  const blob = await svgBlob(job)
+  if (!blob) return
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -67,8 +89,8 @@ export function createRecorder(
 
   let muxer: Muxer<ArrayBufferTarget>;
   let encoder: VideoEncoder;
-  let frameCount = 0;
-  let lastFrameTime = 0;
+  let firstFrameTime: number | undefined;
+  let lastSlot = -1;
   const frameInterval = 1000 / fps;
 
   // Downscaling support
@@ -106,8 +128,8 @@ export function createRecorder(
         framerate: fps,
       });
 
-      frameCount = 0;
-      lastFrameTime = 0;
+      firstFrameTime = undefined;
+      lastSlot = -1;
 
       if (needsScale) {
         scaleCanvas = new OffscreenCanvas(w, h);
@@ -116,14 +138,14 @@ export function createRecorder(
     },
 
     addFrame(canvas: HTMLCanvasElement | OffscreenCanvas) {
-      // Throttle to target fps
-      const now = performance.now();
-      if (lastFrameTime && now - lastFrameTime < frameInterval) return;
-
-      // Backpressure — drop frame if encoder is overwhelmed
+      // Use a fixed timeline. Timing each interval from the previous callback
+      // accumulates jitter and regularly drops every third tick on 60 Hz displays.
       if (encoder.encodeQueueSize > 5) return;
-
-      lastFrameTime = now;
+      const now = performance.now();
+      firstFrameTime ??= now;
+      const slot = Math.floor((now - firstFrameTime + 1) / frameInterval);
+      if (slot <= lastSlot) return;
+      lastSlot = slot;
 
       let source: HTMLCanvasElement | OffscreenCanvas = canvas;
       if (scaleCtx && scaleCanvas) {
@@ -132,12 +154,11 @@ export function createRecorder(
       }
 
       const frame = new VideoFrame(source, {
-        timestamp: (frameCount / fps) * 1_000_000,
+        timestamp: Math.round(slot * frameInterval * 1000),
         duration: Math.round(1_000_000 / fps),
       });
       encoder.encode(frame);
       frame.close();
-      frameCount++;
     },
 
     async stop(): Promise<Blob> {

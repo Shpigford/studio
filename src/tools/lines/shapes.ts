@@ -110,13 +110,17 @@ function getSpatialColor(
 }
 
 // --- HSB to CSS rgb string (with LRU-1 cache for repeated calls) ---
-let _lastHsbKey = ''
-let _lastRgbStr = 'rgb(0,0,0)'
+let lastHue = -1, lastSaturation = -1, lastBrightness = -1
+const lastColor = { r: 0, g: 0, b: 0, css: 'rgb(0,0,0)' }
 
-function hsbToRgbStr(h: number, s: number, b: number): string {
+function hsbToRgbStr(h: number, s: number, b: number) {
+  return hsbToRgb(h, s, b).css
+}
+
+function hsbToRgb(h: number, s: number, b: number) {
   // Hot path: same color as last call (common in single-color lines)
-  const key = `${h | 0},${(s * 10) | 0},${(b * 10) | 0}`
-  if (key === _lastHsbKey) return _lastRgbStr
+  const hue = h | 0, saturation = (s * 10) | 0, brightness = (b * 10) | 0
+  if (hue === lastHue && saturation === lastSaturation && brightness === lastBrightness) return lastColor
 
   const sn = s / 100, bn = b / 100
   const c = bn * sn
@@ -129,9 +133,14 @@ function hsbToRgbStr(h: number, s: number, b: number): string {
   else if (h < 240) { g = x; bl = c }
   else if (h < 300) { r = x; bl = c }
   else { r = c; bl = x }
-  _lastHsbKey = key
-  _lastRgbStr = `rgb(${Math.round((r + m) * 255)},${Math.round((g + m) * 255)},${Math.round((bl + m) * 255)})`
-  return _lastRgbStr
+  lastHue = hue
+  lastSaturation = saturation
+  lastBrightness = brightness
+  lastColor.r = Math.round((r + m) * 255)
+  lastColor.g = Math.round((g + m) * 255)
+  lastColor.b = Math.round((bl + m) * 255)
+  lastColor.css = `rgb(${lastColor.r},${lastColor.g},${lastColor.b})`
+  return lastColor
 }
 
 // --- Multi-octave p5 noise ---
@@ -165,7 +174,7 @@ function drawSegment(
   ctx: CanvasRenderingContext2D,
   vertices: Vertex[],
   settings: LinesSettings,
-  _props: LineProperties,
+  props: LineProperties,
   lineIndex: number,
   canvasW: number,
   canvasH: number,
@@ -189,30 +198,23 @@ function drawSegment(
   const needsPerVertexColor = enableGradient &&
     (gradientType === 'alongLine' || gradientType === 'horizontal' || gradientType === 'vertical' || gradientType === 'radial')
 
-  // Calculate weights
-  const weights: number[] = []
-  for (let i = 0; i < vertices.length; i++) {
-    const v = vertices[i]
-    let weight = thickness
-    if (weightVar > 0) {
-      weight *= 1 + (p.noise(v.x * 0.02, lineIndex * 5) - 0.5) * weightVar * 2
-    }
-    if (taper > 0) {
-      const ta = 1 - taper * (1 - Math.sin(v.progress * Math.PI))
-      weight *= Math.max(0.1, ta)
-    }
-    weights.push(Math.max(0.5, weight))
-  }
-
-  const needsRibbon = weightVar > 0 || taper > 0
   const alpha = baseOpacity / 255
-
-  // Precompute perpendiculars once if ribbon mode is needed
-  let perps: { x: number; y: number }[] | null = null
+  const needsRibbon = weightVar > 0 || taper > 0
+  const weights: number[] = []
+  const perps: { x: number; y: number }[] = []
   if (needsRibbon) {
-    perps = new Array(vertices.length)
     for (let i = 0; i < vertices.length; i++) {
-      perps[i] = calcPerp(vertices, i)
+      const v = vertices[i]
+      let weight = thickness
+      if (weightVar > 0) {
+        weight *= 1 + (p.noise(v.x * 0.02, lineIndex * 5) - 0.5) * weightVar * 2
+      }
+      if (taper > 0) {
+        const ta = 1 - taper * (1 - Math.sin(v.progress * Math.PI))
+        weight *= Math.max(0.1, ta)
+      }
+      perps.push(calcPerp(vertices, i))
+      weights.push(Math.max(0.5, weight))
     }
   }
 
@@ -244,7 +246,7 @@ function drawSegment(
         for (let i = 0; i < vertices.length; i++) {
           const v = vertices[i]
           const w = weights[i] * (1 + wcWetness)
-          const perp = perps![i]
+          const perp = perps[i]
           const px = v.x + bleedX + perp.x * w / 2
           const py = v.y + bleedY + perp.y * w / 2
           if (i === 0) ctx.moveTo(px, py)
@@ -254,7 +256,7 @@ function drawSegment(
         for (let i = vertices.length - 1; i >= 0; i--) {
           const v = vertices[i]
           const w = weights[i] * (1 + wcWetness)
-          const perp = perps![i]
+          const perp = perps[i]
           ctx.lineTo(v.x + bleedX - perp.x * w / 2, v.y + bleedY - perp.y * w / 2)
         }
         ctx.closePath()
@@ -309,7 +311,7 @@ function drawSegment(
       for (let i = 0; i < vertices.length; i++) {
         const v = vertices[i]
         const w = weights[i]
-        const perp = calcPerp(vertices, i)
+        const perp = perps[i]
         const px = v.x + perp.x * w / 2
         const py = v.y + perp.y * w / 2
         if (i === 0) ctx.moveTo(px, py)
@@ -318,13 +320,15 @@ function drawSegment(
       for (let i = vertices.length - 1; i >= 0; i--) {
         const v = vertices[i]
         const w = weights[i]
-        const perp = calcPerp(vertices, i)
+        const perp = perps[i]
         ctx.lineTo(v.x - perp.x * w / 2, v.y - perp.y * w / 2)
       }
       ctx.closePath()
       ctx.fill()
     } else if (needsPerVertexColor) {
-      // Per-segment gradient coloring
+      // Consecutive samples often share a color. Keep the individual strokes
+      // for round caps and blending, but avoid reparsing the same CSS color.
+      let previousColor = ''
       ctx.lineWidth = thickness
       for (let i = 0; i < vertices.length - 1; i++) {
         const v1 = vertices[i]
@@ -335,7 +339,15 @@ function drawSegment(
         } else {
           gc = getSpatialColor(v1.x, v1.y, canvasW, canvasH, gradientType, gradAnimOffset, parsedStops, gradAnimMode)
         }
-        ctx.strokeStyle = hsbToRgbStr(gc.h, gc.s, gc.b)
+        const color = hsbToRgb(gc.h, gc.s, gc.b)
+        if (props.batch) {
+          props.batch.add(v1.x, v1.y, v2.x, v2.y, thickness, color.r, color.g, color.b, alpha)
+          continue
+        }
+        if (color.css !== previousColor) {
+          ctx.strokeStyle = color.css
+          previousColor = color.css
+        }
         ctx.beginPath()
         ctx.moveTo(v1.x, v1.y)
         ctx.lineTo(v2.x, v2.y)
@@ -383,8 +395,10 @@ function isInGap(
     }
     return !inElement
   } else if (settings.lineBreaks) {
-    const breaks = props.breakPositions[lineIndex]?.slice(0, settings.breakFrequency) ?? []
-    for (const brk of breaks) {
+    const breaks = props.breakPositions[lineIndex]
+    if (!breaks) return false
+    for (let i = 0; i < Math.min(breaks.length, settings.breakFrequency); i++) {
+      const brk = breaks[i]
       if (progress > brk.pos && progress < brk.pos + brk.width) return true
     }
   }

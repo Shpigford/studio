@@ -1,3 +1,5 @@
+import { previewing } from "@/lib/preview"
+import { strokeBatch } from "@/lib/preview-strokes"
 import type p5 from 'p5'
 import type { RefObject, MutableRefObject } from 'react'
 import type { LinesSettings } from './types'
@@ -35,6 +37,7 @@ export function createLinesSketch(
   settingsRef: RefObject<LinesSettings>,
   recorderRef: MutableRefObject<Recorder | null>,
 ) {
+  let source: p5.Renderer
   let effectsGraphics: p5.Graphics | null = null
   let postShader: p5.Shader | null = null
   let noiseBuffer: p5.Graphics | null = null
@@ -143,13 +146,13 @@ export function createLinesSketch(
     ensureEffectsBuffer()
     if (!effectsGraphics || !postShader) return
 
-    const currentFrame = p.get()
     effectsGraphics.clear()
     effectsGraphics.resetMatrix()
     effectsGraphics.noStroke()
     effectsGraphics.shader(postShader)
 
-    postShader.setUniform('tex0', currentFrame)
+    // p5 accepts its 2D renderer as a live texture. Avoid a new full-size image per frame.
+    postShader.setUniform('tex0', source as unknown as p5.Graphics)
     postShader.setUniform('resolution', [cachedCanvasW, cachedCanvasH])
     postShader.setUniform('blurAmount', s.blur)
     postShader.setUniform('chromaticAb', s.chromaticAb ? s.chromaticAbAmount : 0.0)
@@ -203,10 +206,9 @@ export function createLinesSketch(
     const [w, h] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
     cachedCanvasW = w
     cachedCanvasH = h
-    p.createCanvas(w, h)
+    source = p.createCanvas(w, h)
     p.pixelDensity(1)
     p.noLoop()
-    p.redraw()
   }
 
   p.draw = () => {
@@ -233,7 +235,7 @@ export function createLinesSketch(
     if (p.width !== tw || p.height !== th) {
       cachedCanvasW = tw
       cachedCanvasH = th
-      p.resizeCanvas(tw, th)
+      p.resizeCanvas(tw, th, true)
       // Recreate effects buffers at new size
       if (effectsGraphics) { effectsGraphics.remove(); effectsGraphics = null; postShader = null }
       if (noiseBuffer) { noiseBuffer.remove(); noiseBuffer = null; noiseGenerated = false }
@@ -275,6 +277,14 @@ export function createLinesSketch(
 
     // Line properties
     const props = getLineProps(s)
+    // Only batch independent gradient strokes. Ribbons, rotated lines and
+    // non-normal blends depend on Canvas2D transforms or paint order.
+    const batchable = s.enableGradient && s.gradientType !== 'perLine' &&
+      s.shape !== 'dots' && !s.watercolor && !s.weightVar && !s.taper &&
+      !s.rotationJitter && s.blendMode === 'normal'
+    // Playback and recording use the full backing resolution, even during drags.
+    const playing = s.isPlaying || !!recorderRef.current
+    props.batch = batchable && (playing || previewing(p)) ? strokeBatch(p, ctx, playing) : null
     const stops = getParsedStops(s)
 
     // Set up for line drawing
@@ -306,6 +316,8 @@ export function createLinesSketch(
       default:
         drawHorizontalLines(p, ctx, s, props, canvasWidth, canvasHeight, animationTime, gradAnimOffset, stops)
     }
+
+    props.batch?.flush(ctx)
 
     // Reset blend mode
     ctx.globalCompositeOperation = 'source-over'

@@ -1,3 +1,4 @@
+import { previewEffects } from "@/lib/preview-effects"
 import type p5 from 'p5'
 import type { RefObject } from 'react'
 import type {
@@ -45,7 +46,7 @@ export function createPlotterSketch(
   let activeTransform: { tx: number; ty: number; rot: number } | null = null
 
   function toWorldSpace(pt: Point): Point {
-    if (!activeTransform) return { x: pt.x, y: pt.y }
+    if (!activeTransform) return pt
     const { tx, ty, rot } = activeTransform
     const rad = (rot * Math.PI) / 180
     const cos = Math.cos(rad)
@@ -68,9 +69,15 @@ export function createPlotterSketch(
     filled: boolean,
   ) {
     if (points.length < 2) return
+    const coords = new Float64Array(points.length * 2)
+    for (let i = 0; i < points.length; i++) {
+      const pt = toWorldSpace(points[i])
+      coords[i * 2] = pt.x
+      coords[i * 2 + 1] = pt.y
+    }
     svgElements.push({
       type: 'path',
-      points: points.map(pt => toWorldSpace(pt)),
+      points: coords,
       closed,
       color,
       strokeWeight,
@@ -109,20 +116,15 @@ export function createPlotterSketch(
     p.pixelDensity(1)
     p.colorMode(p.RGB, 255)
     p.noLoop()
-    redrawCanvas()
   }
 
   p.draw = () => {
-    redrawCanvas()
-  }
-
-  function redrawCanvas() {
     const s = settingsRef.current
     svgElements = []
 
     const [tw, th] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
     if (p.width !== tw || p.height !== th) {
-      p.resizeCanvas(tw, th)
+      p.resizeCanvas(tw, th, true)
       p.colorMode(p.RGB, 255)
     }
 
@@ -456,13 +458,49 @@ export function createPlotterSketch(
 
   // ── Shape Drawing ──
 
+  function drawSimpleShape(
+    shape: 'circle' | 'diamond', x: number, y: number, size: number, rotation: number,
+    color: string, filled: boolean, strokeWeight: number,
+  ) {
+    const c = ctx()
+    const half = Math.abs(size) / 2
+    c.save()
+    c.translate(x, y)
+    c.rotate(rotation)
+    c.beginPath()
+    if (shape === 'circle') {
+      c.ellipse(0, 0, half, half, 0, 0, Math.PI * 2)
+    } else {
+      c.moveTo(0, -half)
+      c.lineTo(half, 0)
+      c.lineTo(0, half)
+      c.lineTo(-half, 0)
+    }
+    c.closePath()
+    if (filled) {
+      c.fillStyle = color
+      c.fill()
+    } else {
+      c.strokeStyle = color
+      c.lineWidth = strokeWeight
+      c.stroke()
+    }
+    c.restore()
+  }
+
   function drawShape(s: PlotterSettings, x: number, y: number, size: number, color: string) {
+    const hasOrganic = s.wobble > 0 || s.roughness > 0
+    if (!hasOrganic && (s.shapeType === 'circle' || s.shapeType === 'diamond')) {
+      pushShapePrimitive(s.shapeType, x, y, size, color, s.rotation, s.filled, s.strokeWeight)
+      drawSimpleShape(s.shapeType, x, y, size, (s.rotation * Math.PI) / 180, color, s.filled, s.strokeWeight)
+      return
+    }
+
     p.push()
     p.translate(x, y)
     p.rotate((s.rotation * Math.PI) / 180)
     activeTransform = { tx: x, ty: y, rot: s.rotation }
 
-    const hasOrganic = s.wobble > 0 || s.roughness > 0
     const exportFilled = s.filled && s.shapeType !== 'line' && s.shapeType !== 'cross' && s.shapeType !== 'ring'
     const exportStyle: ExportStyle = { color, filled: exportFilled }
 
@@ -483,8 +521,7 @@ export function createPlotterSketch(
 
     switch (s.shapeType) {
       case 'circle':
-        if (hasOrganic) drawOrganicEllipse(s, 0, 0, size, size, x, y, exportStyle)
-        else p.ellipse(0, 0, size, size)
+        drawOrganicEllipse(s, 0, 0, size, size, x, y, exportStyle)
         break
       case 'square':
         if (hasOrganic) drawOrganicRect(s, 0, 0, size, size, x, y, exportStyle)
@@ -515,21 +552,12 @@ export function createPlotterSketch(
         else p.ellipse(0, 0, size, size)
         break
       case 'diamond':
-        if (hasOrganic) {
-          drawOrganicPolygon(s, [
-            { x: 0, y: -size / 2 },
-            { x: size / 2, y: 0 },
-            { x: 0, y: size / 2 },
-            { x: -size / 2, y: 0 },
-          ], x, y, exportStyle)
-        } else {
-          p.beginShape()
-          p.vertex(0, -size / 2)
-          p.vertex(size / 2, 0)
-          p.vertex(0, size / 2)
-          p.vertex(-size / 2, 0)
-          p.endShape(p.CLOSE)
-        }
+        drawOrganicPolygon(s, [
+          { x: 0, y: -size / 2 },
+          { x: size / 2, y: 0 },
+          { x: 0, y: size / 2 },
+          { x: -size / 2, y: 0 },
+        ], x, y, exportStyle)
         break
     }
 
@@ -692,6 +720,14 @@ export function createPlotterSketch(
   function renderNormalPath(points: Point[], closed: boolean, style: ExportStyle, strokeWeight: number) {
     pushPathPrimitive(points, closed, style.color, strokeWeight, style.filled && closed)
 
+    if (!closed && !activeTransform) {
+      const path = new Path2D()
+      path.moveTo(points[0].x, points[0].y)
+      for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y)
+      ctx().stroke(path)
+      return
+    }
+
     p.beginShape()
     for (const pt of points) {
       p.vertex(pt.x, pt.y)
@@ -724,6 +760,15 @@ export function createPlotterSketch(
     const isDash = s.stippled.dash
     const dashLength = s.stippled.dashLength
 
+    p.push()
+    if (isDash) {
+      p.stroke(style.color)
+      p.strokeWeight(s.strokeWeight)
+    } else {
+      p.noStroke()
+      p.fill(style.color)
+    }
+
     let accumulated = 0
     const totalPoints = closed ? points.length : points.length - 1
 
@@ -747,24 +792,17 @@ export function createPlotterSketch(
             { x: x - dx, y: y - dy },
             { x: x + dx, y: y + dy },
           ], false, style.color, s.strokeWeight, false)
-          p.push()
-          p.stroke(style.color)
-          p.strokeWeight(s.strokeWeight)
           p.line(x - dx, y - dy, x + dx, y + dy)
-          p.pop()
         } else {
           pushShapePrimitive('circle', x, y, size, style.color, 0, true, 0)
-          p.push()
-          p.noStroke()
-          p.fill(style.color)
           p.ellipse(x, y, size, size)
-          p.pop()
         }
 
         pos += spacing
       }
       accumulated = pos - segDist
     }
+    p.pop()
   }
 
   function renderMultiStrokePath(s: PlotterSettings, points: Point[], closed: boolean, style: ExportStyle) {
@@ -778,7 +816,6 @@ export function createPlotterSketch(
       const baseOffset = count > 1 ? ((si / (count - 1)) - 0.5) * spread : 0
       const offsetPoints: Point[] = []
 
-      p.beginShape()
       for (let i = 0; i < points.length; i++) {
         const pt = points[i]
         const n = normals[i]
@@ -786,10 +823,8 @@ export function createPlotterSketch(
         const totalOffset = baseOffset + varOffset
         const offsetPoint = { x: pt.x + n.x * totalOffset, y: pt.y + n.y * totalOffset }
         offsetPoints.push(offsetPoint)
-        p.vertex(offsetPoint.x, offsetPoint.y)
       }
-      p.endShape(closed ? p.CLOSE : undefined)
-      pushPathPrimitive(offsetPoints, closed, style.color, s.strokeWeight, style.filled && closed)
+      renderNormalPath(offsetPoints, closed, style, s.strokeWeight)
     }
   }
 
@@ -888,6 +923,10 @@ export function createPlotterSketch(
   }
 
   function drawStampShape(x: number, y: number, size: number, rotation: number, shape: string, color: string) {
+    if (shape === 'circle') {
+      drawSimpleShape(shape, x, y, size, rotation, color, true, 0)
+      return
+    }
     p.push()
     p.translate(x, y)
     p.rotate(rotation)
@@ -895,9 +934,6 @@ export function createPlotterSketch(
     p.fill(color)
 
     switch (shape) {
-      case 'circle':
-        p.ellipse(0, 0, size, size)
-        break
       case 'square':
         p.rectMode(p.CENTER)
         p.rect(0, 0, size, size)
@@ -1025,7 +1061,7 @@ export function createPlotterSketch(
 
     p.randomSeed(s.seed + 9999)
     drawPaperFibers(s, intensity)
-    drawGrain(intensity)
+    if (!previewEffects(p, ctx(), { grain: intensity * 255 })) drawGrain(intensity)
     p.randomSeed(s.seed)
   }
 

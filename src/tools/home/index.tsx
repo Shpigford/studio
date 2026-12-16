@@ -15,7 +15,7 @@ function DotGrid() {
     const ctx = canvas.getContext("2d")
     if (!ctx) return
 
-    let animId: number
+    let animId = 0
     const spacing = 28
     const baseRadius = 1.2
     const mouse = { x: -1000, y: -1000 }
@@ -27,6 +27,7 @@ function DotGrid() {
       canvas!.style.width = `${window.innerWidth}px`
       canvas!.style.height = `${window.innerHeight}px`
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
+      scheduleDraw()
     }
 
     function draw() {
@@ -53,18 +54,22 @@ function DotGrid() {
         }
       }
 
-      animId = requestAnimationFrame(draw)
+      animId = 0
+    }
+
+    function scheduleDraw() {
+      if (!animId) animId = requestAnimationFrame(draw)
     }
 
     function onMouseMove(e: MouseEvent) {
       mouse.x = e.clientX
       mouse.y = e.clientY
+      scheduleDraw()
     }
 
     resize()
     window.addEventListener("resize", resize)
     window.addEventListener("mousemove", onMouseMove)
-    draw()
 
     return () => {
       cancelAnimationFrame(animId)

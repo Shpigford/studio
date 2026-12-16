@@ -1,3 +1,4 @@
+import { previewing, previewSize, disposePreview } from "@/lib/preview"
 import type { RefObject, MutableRefObject } from "react"
 import type { MarbleSettings } from "./types"
 import type { Recorder } from "@/lib/export"
@@ -111,12 +112,15 @@ export function createMarbleEngine(
   }
 
   const MIN_FRAME_INTERVAL = 1000 / 60 // Cap at 60fps
+  const FRAME_TOLERANCE = 0.5
 
   let animationRafId = 0
   let renderRafId = 0
   let animTime = 0
   let lastFrameTime = performance.now()
   let destroyed = false
+  let width = canvas.width, height = canvas.height
+  const preview = { redraw: () => renderOneFrame(false) }
 
   function renderOneFrame(advanceTime: boolean) {
     const s = settingsRef.current
@@ -128,6 +132,10 @@ export function createMarbleEngine(
       lastFrameTime = now
     }
 
+    const [w, h] = !recorderRef?.current && previewing(preview)
+      ? previewSize(width, height, canvas.parentElement) : [width, height]
+    if (canvas.width !== w) canvas.width = w
+    if (canvas.height !== h) canvas.height = h
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clearColor(0, 0, 0, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
@@ -173,7 +181,8 @@ export function createMarbleEngine(
     }
   }
 
-  function animationLoop() {
+  let nextFrameTime = -Infinity
+  function animationLoop(timestamp: number) {
     if (destroyed) return
     const s = settingsRef.current
     if (!s?.animated) {
@@ -183,12 +192,15 @@ export function createMarbleEngine(
       return
     }
 
-    const now = performance.now()
-    if (now - lastFrameTime < MIN_FRAME_INTERVAL) {
+    // Use the display clock. A 60 Hz tick can be fractionally under 16.67 ms.
+    if (timestamp < nextFrameTime - FRAME_TOLERANCE) {
       animationRafId = requestAnimationFrame(animationLoop)
       return
     }
 
+    // Keep the cadence on high-refresh displays, but never catch up after a stall.
+    if (timestamp - nextFrameTime >= MIN_FRAME_INTERVAL) nextFrameTime = timestamp
+    nextFrameTime += MIN_FRAME_INTERVAL
     renderOneFrame(true)
     animationRafId = requestAnimationFrame(animationLoop)
   }
@@ -203,6 +215,7 @@ export function createMarbleEngine(
       }
       // Start animation loop if not already running
       if (!animationRafId) {
+        nextFrameTime = -Infinity
         lastFrameTime = performance.now()
         animationRafId = requestAnimationFrame(animationLoop)
       }
@@ -228,11 +241,13 @@ export function createMarbleEngine(
     canvas,
     requestRender,
     resize(w: number, h: number) {
-      canvas.width = w
-      canvas.height = h
+      if (width === w && height === h) return
+      width = w
+      height = h
       requestRender()
     },
     destroy() {
+      disposePreview(preview)
       destroyed = true
       cancelAnimationFrame(animationRafId)
       cancelAnimationFrame(renderRafId)

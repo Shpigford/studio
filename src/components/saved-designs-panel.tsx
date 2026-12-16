@@ -11,6 +11,7 @@ import { ToolIcon } from '@/components/icons'
 import { tools } from '@/tools/registry'
 import {
   getSavedDesigns,
+  getDesignImage,
   deleteDesign,
   renameDesign,
   type SavedDesign,
@@ -80,6 +81,7 @@ export function SavedDesignsPanel({ open, onOpenChange }: SavedDesignsPanelProps
   const [designs, setDesigns] = useState<SavedDesign[]>([])
   const [filter, setFilter] = useState<string | null>(null)
   const navigate = useNavigate()
+  const loadId = useRef(0)
 
   const loadDesigns = () => {
     getSavedDesigns().then(setDesigns)
@@ -87,6 +89,7 @@ export function SavedDesignsPanel({ open, onOpenChange }: SavedDesignsPanelProps
 
   useEffect(() => {
     if (open) loadDesigns()
+    return () => { loadId.current++ }
   }, [open])
 
   // Refresh when a new design is saved
@@ -103,9 +106,12 @@ export function SavedDesignsPanel({ open, onOpenChange }: SavedDesignsPanelProps
   // Get unique tool IDs that have saved designs
   const toolIds = [...new Set(designs.map((d) => d.toolId))]
 
-  const handleLoad = (design: SavedDesign) => {
+  const handleLoad = async (design: SavedDesign) => {
+    const id = ++loadId.current
+    const image = design.sourceKey ? await getDesignImage(design.id) : null
+    if (id !== loadId.current || (design.sourceKey && !image)) return
     localStorage.setItem(`studio:${design.toolId}`, JSON.stringify(design.settings))
-    setSourceImage(design.toolId, design.sourceImage ?? null)
+    setSourceImage(design.toolId, image ?? null)
     window.dispatchEvent(
       new CustomEvent('studio:settings-loaded', { detail: { key: `studio:${design.toolId}` } }),
     )

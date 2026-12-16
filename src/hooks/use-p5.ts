@@ -1,5 +1,6 @@
+import { disposePreview } from "@/lib/preview";
 import { useEffect, useRef, type RefObject } from "react";
-import p5 from "p5";
+import p5 from "@/lib/p5-runtime";
 
 interface UseP5Options {
   animated?: boolean;
@@ -43,6 +44,7 @@ export function useP5<T>(
       // Set hitCriticalError to prevent deferred canvas creation.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (instance as any).hitCriticalError = true;
+      disposePreview(instance);
       instance.remove();
       // Remove any canvases that were already created
       container.querySelectorAll("canvas").forEach((c) => c.remove());
@@ -55,22 +57,18 @@ export function useP5<T>(
   // Trigger redraw on settings change (static mode only).
   // Throttle to one redraw per animation frame so rapid slider drags
   // don't queue multiple expensive synchronous redraws.
-  const rafRef = useRef<number | null>(null);
+  const previousSettings = useRef(settings);
 
   useEffect(() => {
-    if (!options?.animated && instanceRef.current) {
-      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
-        instanceRef.current?.redraw();
-      });
-    }
-    return () => {
-      if (rafRef.current != null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
+    // p5 already draws once after setup, even for sketches using noLoop().
+    if (settings === previousSettings.current) return;
+    previousSettings.current = settings;
+    if (options?.animated) return;
+    const frame = requestAnimationFrame(() => {
+      const instance = instanceRef.current;
+      if (instance && !instance.isLooping()) instance.redraw();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [settings, options?.animated]);
 
   return instanceRef;

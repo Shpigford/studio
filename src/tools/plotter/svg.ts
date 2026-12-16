@@ -122,19 +122,25 @@ function renderShapePrimitive(el: PlotterShapePrimitive): string {
 }
 
 function renderPathPrimitive(el: PlotterPathPrimitive): string {
-  if (el.points.length < 2) return ''
+  if (el.points.length < 4) return ''
 
   const { points, closed, color, strokeWeight, filled } = el
 
+  const pairs = new Array<string>(points.length / 2)
+  for (let i = 0; i < points.length; i += 2) {
+    pairs[i / 2] = `${round2(points[i])},${round2(points[i + 1])}`
+  }
+  const coords = pairs.join(' ')
+
   if (filled && closed) {
-    return `    <polygon points="${pointsToPolyString(points)}" fill="${color}" stroke="none"/>\n`
+    return `    <polygon points="${coords}" fill="${color}" stroke="none"/>\n`
   }
 
   if (closed) {
-    return `    <polygon points="${pointsToPolyString(points)}" fill="none" stroke="${color}" stroke-width="${round2(strokeWeight)}" stroke-linecap="round" stroke-linejoin="round"/>\n`
+    return `    <polygon points="${coords}" fill="none" stroke="${color}" stroke-width="${round2(strokeWeight)}" stroke-linecap="round" stroke-linejoin="round"/>\n`
   }
 
-  return `    <polyline points="${pointsToPolyString(points)}" fill="none" stroke="${color}" stroke-width="${round2(strokeWeight)}" stroke-linecap="round" stroke-linejoin="round"/>\n`
+  return `    <polyline points="${coords}" fill="none" stroke="${color}" stroke-width="${round2(strokeWeight)}" stroke-linecap="round" stroke-linejoin="round"/>\n`
 }
 
 export function generatePlotterSvg(geometry: PlotterGeometry): string {

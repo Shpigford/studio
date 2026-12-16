@@ -1,3 +1,4 @@
+import { beginPreview } from "@/lib/preview"
 import * as React from "react"
 import { Slider as SliderPrimitive } from "radix-ui"
 
@@ -9,6 +10,7 @@ const Slider = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SliderPrimitive.Root
     ref={ref}
+    onPointerDownCapture={beginPreview}
     className={cn(
       "relative flex w-full touch-none select-none items-center",
       className

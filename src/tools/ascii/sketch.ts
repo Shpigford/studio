@@ -1,3 +1,7 @@
+import { createContourCache } from "./contours"
+import { createBlockCache, regionBoundary } from "./blocks"
+import { createArtworkCache } from "@/lib/artwork-cache"
+import { previewEffects } from "@/lib/preview-effects"
 import type p5 from "p5"
 import type { RefObject } from "react"
 import type { AsciiSettings } from "./types"
@@ -28,6 +32,7 @@ export function createAsciiSketch(
   // Cache variables
   let cachedPixels: ImageData | null = null
   let cachedVersion = -1
+  let cachedSource: HTMLImageElement | undefined
 
   let brightnessGrid: Float32Array | null = null
   let brightnessGridCols = 0
@@ -41,22 +46,23 @@ export function createAsciiSketch(
   let sizeGridCols = 0
   let sizeGridKey = ""
 
-  let contourColorGrid: Array<{ r: number; g: number; b: number }> | null =
-    null
-  let contourGridWidth = 0
-  let contourGridHeight = 0
+  let contours: ReturnType<typeof createContourCache>
+  let blocks: ReturnType<typeof createBlockCache>
+  let noiseSeed: number | undefined
 
-  let blocksGridCache: Int32Array | null = null
-  let blocksGridW = 0
-  let blocksGridH = 0
-  let blocksGridLevels = 0
+  function setNoiseSeed(seed: number) {
+    noiseSeed = seed
+    p.noiseSeed(seed)
+  }
 
   // ============================================
   // Pixel data cache
   // ============================================
 
   function ensurePixelData(img: HTMLImageElement, version: number) {
-    if (version === cachedVersion && cachedPixels) return
+    if (img === cachedSource && version === cachedVersion && cachedPixels) return
+    cachedSource = img
+    artwork = createArtworkCache()
     const off = document.createElement("canvas")
     off.width = img.naturalWidth
     off.height = img.naturalHeight
@@ -73,13 +79,8 @@ export function createAsciiSketch(
     spatialGridRows = 0
     sizeGrid = null
     sizeGridCols = 0
-    contourColorGrid = null
-    contourGridWidth = 0
-    contourGridHeight = 0
-    blocksGridCache = null
-    blocksGridW = 0
-    blocksGridH = 0
-    blocksGridLevels = 0
+    contours = createContourCache(cachedPixels, p, wobblePoint)
+    blocks = createBlockCache(cachedPixels)
   }
 
   /** Parse "#rrggbb" to [r,g,b] — cached outside loops */
@@ -133,8 +134,10 @@ export function createAsciiSketch(
       .map(([name, cfg]) => ({ name, ...cfg }))
   }
 
-  function getNormalizedWeights(s: AsciiSettings) {
-    const enabled = getEnabledSets(s)
+  let enabled: ReturnType<typeof getEnabledSets>
+  let weighted: ReturnType<typeof getNormalizedWeights>
+
+  function getNormalizedWeights() {
     const total = enabled.reduce((sum, e) => sum + e.weight, 0)
     if (total === 0)
       return enabled.map((e) => ({
@@ -145,7 +148,6 @@ export function createAsciiSketch(
   }
 
   function selectSetByWeight(normalizedValue: number, s: AsciiSettings) {
-    const weighted = getNormalizedWeights(s)
     let cumulative = 0
     for (const w of weighted) {
       cumulative += w.normalizedWeight
@@ -170,21 +172,24 @@ export function createAsciiSketch(
     ) {
       return assignedSet
     }
-    const enabled = getEnabledSets(s)
     return enabled.length > 0 ? enabled[0].name : s.charSet
   }
 
+  let spatialSeed: number, spatialScale: number
   function ensureSpatialNoiseGrid(
     cols: number,
     rows: number,
     s: AsciiSettings,
   ) {
-    if (spatialGridCols === cols && spatialGridRows === rows && spatialNoiseGrid)
+    if (spatialGridCols === cols && spatialGridRows === rows && spatialNoiseGrid &&
+        spatialSeed === s.mixingSeed && spatialScale === s.spatialNoiseScale)
       return
+    spatialSeed = s.mixingSeed
+    spatialScale = s.spatialNoiseScale
     spatialNoiseGrid = new Float32Array(cols * rows)
     spatialGridCols = cols
     spatialGridRows = rows
-    p.noiseSeed(s.mixingSeed)
+    setNoiseSeed(s.mixingSeed)
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         spatialNoiseGrid[r * cols + c] = p.noise(
@@ -240,7 +245,6 @@ export function createAsciiSketch(
       return chars[Math.min(idx, chars.length - 1)]
     }
 
-    const enabled = getEnabledSets(s)
     if (enabled.length === 0) {
       const chars = CHARACTER_SETS[s.charSet] || CHARACTER_SETS.standard
       const idx = Math.floor(brightness * (chars.length - 1))
@@ -359,7 +363,6 @@ export function createAsciiSketch(
     let frequency = 1
     let maxAmplitude = 0
 
-    p.noiseSeed(s.sizeTextureSettings.seed)
     for (let o = 0; o < s.sizeTextureSettings.noiseOctaves; o++) {
       noiseValue += p.noise(nx * frequency, ny * frequency) * amplitude
       maxAmplitude += amplitude
@@ -411,6 +414,7 @@ export function createAsciiSketch(
     sizeGridKey = key
     sizeGrid = new Float32Array(cols * rows)
     sizeGridCols = cols
+    if (s.sizeVariationMode === "texture") setNoiseSeed(s.sizeTextureSettings.seed)
 
     let brightnessData: { grid: Float32Array; cols: number; rows: number } | null = null
     if (s.sizeVariationMode === "detail") {
@@ -607,6 +611,7 @@ export function createAsciiSketch(
 
   function applyGrain(s: AsciiSettings) {
     if (s.grainAmount <= 0) return
+    if (previewEffects(p, p.drawingContext as CanvasRenderingContext2D, { grain: s.grainAmount })) return
     const ctx = p.drawingContext as CanvasRenderingContext2D
     const d = p.pixelDensity()
     const w = p.width * d
@@ -692,16 +697,17 @@ export function createAsciiSketch(
     wobbleAmount: number,
     segments = 8,
   ) {
-    p.beginShape()
-    p.noFill()
+    const path = new Path2D()
+    // Keep all joins even on straight hatches for identical antialiasing.
     for (let i = 0; i <= segments; i++) {
       const t = i / segments
-      const x = p.lerp(x1, x2, t)
-      const y = p.lerp(y1, y2, t)
-      const w = wobblePoint(x, y, wobbleAmount, 0)
-      p.vertex(w.x, w.y)
+      const x = x1 + (x2 - x1) * t
+      const y = y1 + (y2 - y1) * t
+      const w = wobbleAmount ? wobblePoint(x, y, wobbleAmount, 0) : { x, y }
+      if (i === 0) path.moveTo(w.x, w.y)
+      else path.lineTo(w.x, w.y)
     }
-    p.endShape()
+    ;(p.drawingContext as CanvasRenderingContext2D).stroke(path)
   }
 
   function ensureBrightnessGrid(cols: number, rows: number) {
@@ -917,6 +923,8 @@ export function createAsciiSketch(
     const sketchCol = getSketchColor(r, g, b, s)
     const alpha = p.map(s.sketchOpacity, 0, 100, 0, 255)
     p.noStroke()
+    p.fill(sketchCol.r, sketchCol.g, sketchCol.b, alpha)
+    const ctx = p.drawingContext as CanvasRenderingContext2D
     const clustering = s.stippleClustering / 100
 
     for (let i = 0; i < numDots; i++) {
@@ -948,250 +956,17 @@ export function createAsciiSketch(
       const wobX = (p.noise(cx + i * 0.1, cy, 0) - 0.5) * s.sketchWobble
       const wobY = (p.noise(cx + i * 0.1 + 50, cy, 0) - 0.5) * s.sketchWobble
 
-      p.fill(sketchCol.r, sketchCol.g, sketchCol.b, alpha)
-      p.ellipse(cx + dx + wobX, cy + dy + wobY, dotSize, dotSize)
+      const radius = Math.abs(dotSize) / 2
+      ctx.beginPath()
+      ctx.ellipse(cx + dx + wobX, cy + dy + wobY, radius, radius, 0, 0, Math.PI * 2)
+      ctx.closePath()
+      ctx.fill()
     }
   }
 
   // ---- Contour Lines ----
 
-  function computeContourGrid() {
-    if (!cachedPixels) return null
-    const resolution = Math.max(
-      2,
-      Math.floor(6 - (settingsRef.current?.contourSmoothness ?? 5) / 3),
-    )
-    const gridW = Math.floor(p.width / resolution)
-    const gridH = Math.floor(p.height / resolution)
-
-    if (contourColorGrid && contourGridWidth === gridW && contourGridHeight === gridH) {
-      return { grid: contourColorGrid, w: gridW, h: gridH, res: resolution }
-    }
-
-    contourColorGrid = new Array(gridW * gridH)
-    contourGridWidth = gridW
-    contourGridHeight = gridH
-
-    const imgW = cachedPixels.width
-    const imgH = cachedPixels.height
-
-    for (let y = 0; y < gridH; y++) {
-      for (let x = 0; x < gridW; x++) {
-        const ix = Math.min(Math.floor((x / gridW) * imgW), imgW - 1)
-        const iy = Math.min(Math.floor((y / gridH) * imgH), imgH - 1)
-        const idx = (iy * imgW + ix) * 4
-        contourColorGrid[y * gridW + x] = {
-          r: cachedPixels.data[idx],
-          g: cachedPixels.data[idx + 1],
-          b: cachedPixels.data[idx + 2],
-        }
-      }
-    }
-    return { grid: contourColorGrid, w: gridW, h: gridH, res: resolution }
-  }
-
-  function getContourEdgeStrength(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    grid: Array<{ r: number; g: number; b: number }>,
-  ) {
-    if (x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2) return 0
-    const idx = y * w + x
-    const left = grid[idx - 1]
-    const right = grid[idx + 1]
-    const top = grid[idx - w]
-    const bottom = grid[idx + w]
-    const topLeft = grid[idx - w - 1]
-    const topRight = grid[idx - w + 1]
-    const bottomLeft = grid[idx + w - 1]
-    const bottomRight = grid[idx + w + 1]
-
-    const gxR =
-      topRight.r + 2 * right.r + bottomRight.r - (topLeft.r + 2 * left.r + bottomLeft.r)
-    const gxG =
-      topRight.g + 2 * right.g + bottomRight.g - (topLeft.g + 2 * left.g + bottomLeft.g)
-    const gxB =
-      topRight.b + 2 * right.b + bottomRight.b - (topLeft.b + 2 * left.b + bottomLeft.b)
-    const gyR =
-      bottomLeft.r + 2 * bottom.r + bottomRight.r - (topLeft.r + 2 * top.r + topRight.r)
-    const gyG =
-      bottomLeft.g + 2 * bottom.g + bottomRight.g - (topLeft.g + 2 * top.g + topRight.g)
-    const gyB =
-      bottomLeft.b + 2 * bottom.b + bottomRight.b - (topLeft.b + 2 * top.b + topRight.b)
-
-    const magR = Math.sqrt(gxR * gxR + gyR * gyR)
-    const magG = Math.sqrt(gxG * gxG + gyG * gyG)
-    const magB = Math.sqrt(gxB * gxB + gyB * gyB)
-    return Math.max(magR, magG, magB) / 1020
-  }
-
-  function getContourGradientAngle(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    grid: Array<{ r: number; g: number; b: number }>,
-  ) {
-    if (x <= 1 || x >= w - 2 || y <= 1 || y >= h - 2) return 0
-    const idx = y * w + x
-    const left = grid[idx - 1]
-    const right = grid[idx + 1]
-    const top = grid[idx - w]
-    const bottom = grid[idx + w]
-
-    const leftB = 0.299 * left.r + 0.587 * left.g + 0.114 * left.b
-    const rightB = 0.299 * right.r + 0.587 * right.g + 0.114 * right.b
-    const topB = 0.299 * top.r + 0.587 * top.g + 0.114 * top.b
-    const bottomB = 0.299 * bottom.r + 0.587 * bottom.g + 0.114 * bottom.b
-
-    return Math.atan2(bottomB - topB, rightB - leftB)
-  }
-
-  function traceContourLine(
-    startX: number,
-    startY: number,
-    w: number,
-    h: number,
-    grid: Array<{ r: number; g: number; b: number }>,
-    resolution: number,
-    s: AsciiSettings,
-  ) {
-    const points: Array<{ x: number; y: number; strength: number }> = []
-    const minStrength = s.contourMinStrength / 100
-    const threshold = 0.01 + minStrength * 0.4
-    const maxSteps = 1000
-    const stepSize = resolution * 2.0
-
-    for (let dir = -1; dir <= 1; dir += 2) {
-      let x = startX
-      let y = startY
-      let lastAngle: number | null = null
-      let lowStrengthCount = 0
-      let lastGridKey = -1
-      let stuckCount = 0
-
-      for (let step = 0; step < maxSteps; step++) {
-        const gridX = Math.floor(x / resolution)
-        const gridY = Math.floor(y / resolution)
-        if (gridX <= 2 || gridX >= w - 3 || gridY <= 2 || gridY >= h - 3) break
-
-        const edgeStrength = getContourEdgeStrength(gridX, gridY, w, h, grid)
-        const gridKey = gridY * w + gridX
-        if (gridKey === lastGridKey) {
-          stuckCount++
-          if (stuckCount > 3) break
-        } else {
-          stuckCount = 0
-          lastGridKey = gridKey
-        }
-
-        if (edgeStrength < threshold) {
-          lowStrengthCount++
-          if (lowStrengthCount > 8) break
-        } else {
-          lowStrengthCount = 0
-        }
-
-        let angle: number
-        switch (s.contourFlowDirection) {
-          case "horizontal":
-            angle = 0
-            break
-          case "vertical":
-            angle = Math.PI / 2
-            break
-          case "angled-right":
-            angle = Math.PI / 4
-            break
-          case "angled-left":
-            angle = -Math.PI / 4
-            break
-          case "radial":
-            angle =
-              Math.atan2(y - p.height / 2, x - p.width / 2) + Math.PI / 2
-            break
-          default:
-            angle =
-              getContourGradientAngle(gridX, gridY, w, h, grid) + Math.PI / 2
-            break
-        }
-
-        if (lastAngle !== null) {
-          let angleDiff = angle - lastAngle
-          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2
-          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2
-          if (Math.abs(angleDiff) > Math.PI / 2.5) {
-            angle = lastAngle + Math.sign(angleDiff) * (Math.PI / 2.5)
-          }
-        }
-        lastAngle = angle
-
-        if (dir === -1) {
-          points.unshift({ x, y, strength: edgeStrength })
-        } else {
-          points.push({ x, y, strength: edgeStrength })
-        }
-
-        x += Math.cos(angle) * stepSize * dir
-        y += Math.sin(angle) * stepSize * dir
-      }
-    }
-    return points
-  }
-
   function drawContourLines(s: AsciiSettings) {
-    const result = computeContourGrid()
-    if (!result) return
-    const { grid, w, h, res } = result
-
-    const minStrength = s.contourMinStrength / 100
-    const seedThreshold = 0.02 + minStrength * 0.5
-    const density = s.sketchDensity / 100
-    const spacing = Math.max(1, Math.floor(8 - density * 6))
-    const visited = new Set<string>()
-    const lines: Array<Array<{ x: number; y: number; strength: number }>> = []
-
-    const edgePoints: Array<{
-      gx: number
-      gy: number
-      strength: number
-    }> = []
-    for (let gy = 3; gy < h - 3; gy += spacing) {
-      for (let gx = 3; gx < w - 3; gx += spacing) {
-        const edgeStrength = getContourEdgeStrength(gx, gy, w, h, grid)
-        if (edgeStrength > seedThreshold) {
-          edgePoints.push({ gx, gy, strength: edgeStrength })
-        }
-      }
-    }
-    edgePoints.sort((a, b) => b.strength - a.strength)
-
-    const maxLines = Math.floor(50 + density * 200)
-    let linesTraced = 0
-
-    for (const pt of edgePoints) {
-      if (linesTraced >= maxLines) break
-      const visitKey = `${Math.floor(pt.gy / 3)},${Math.floor(pt.gx / 3)}`
-      if (visited.has(visitKey)) continue
-      visited.add(visitKey)
-
-      const points = traceContourLine(
-        pt.gx * res,
-        pt.gy * res,
-        w,
-        h,
-        grid,
-        res,
-        s,
-      )
-      if (points.length >= 8) {
-        lines.push(points)
-        linesTraced++
-      }
-    }
-
     if (!cachedPixels) return
     const imgW = cachedPixels.width
     const imgH = cachedPixels.height
@@ -1199,9 +974,8 @@ export function createAsciiSketch(
     p.strokeWeight(s.sketchStrokeWeight)
     p.noFill()
 
-    for (const line of lines) {
-      if (line.length < 4) continue
-      const midPoint = line[Math.floor(line.length / 2)]
+    const ctx = p.drawingContext as CanvasRenderingContext2D
+    for (const { path, midPoint, avgStrength } of contours(s, noiseSeed)) {
       const ix = Math.min(
         Math.floor((midPoint.x / p.width) * imgW),
         imgW - 1,
@@ -1222,145 +996,14 @@ export function createAsciiSketch(
       b = Math.max(0, Math.min(255, ((b / 255 - 0.5) * contrastFactor + 0.5) * 255 + s.brightness))
 
       const sketchCol = getSketchColor(r, g, b, s)
-      const avgStrength =
-        line.reduce((sum, pt) => sum + pt.strength, 0) / line.length
       const lineAlpha = alpha * Math.min(1, avgStrength * 4)
 
       p.stroke(sketchCol.r, sketchCol.g, sketchCol.b, lineAlpha)
-      p.beginShape()
-      for (let i = 0; i < line.length; i++) {
-        const pt = line[i]
-        const wobbleAmt = s.sketchWobble * (0.5 + (p.noise(i * 0.1, 0) - 0.5))
-        const wobbled = wobblePoint(pt.x, pt.y, wobbleAmt, i * 0.01)
-        p.splineVertex(wobbled.x, wobbled.y)
-      }
-      p.endShape()
+      ctx.stroke(path)
     }
   }
 
   // ---- Blocks (flood-fill approach) ----
-
-  function getPixelLevel(r: number, g: number, b: number, levels: number) {
-    const brightness = (r * 0.299 + g * 0.587 + b * 0.114) / 255
-    return Math.min(Math.floor(brightness * levels), levels - 1)
-  }
-
-  function computeBlocksGrid(s: AsciiSettings) {
-    if (!cachedPixels) return null
-    const imgW = cachedPixels.width
-    const imgH = cachedPixels.height
-    const baseRes = Math.max(
-      2,
-      Math.floor(Math.min(imgW, imgH) / 150),
-    )
-    const w = Math.ceil(imgW / baseRes)
-    const h = Math.ceil(imgH / baseRes)
-
-    if (
-      blocksGridCache &&
-      blocksGridW === w &&
-      blocksGridH === h &&
-      blocksGridLevels === s.blocksLevels
-    ) {
-      return { grid: blocksGridCache, w, h, res: baseRes, imgW, imgH }
-    }
-
-    blocksGridCache = new Int32Array(w * h)
-    blocksGridW = w
-    blocksGridH = h
-    blocksGridLevels = s.blocksLevels
-
-    for (let gy = 0; gy < h; gy++) {
-      for (let gx = 0; gx < w; gx++) {
-        const px = Math.min(gx * baseRes, imgW - 1)
-        const py = Math.min(gy * baseRes, imgH - 1)
-        const idx = (py * imgW + px) * 4
-        blocksGridCache[gy * w + gx] = getPixelLevel(
-          cachedPixels.data[idx],
-          cachedPixels.data[idx + 1],
-          cachedPixels.data[idx + 2],
-          s.blocksLevels,
-        )
-      }
-    }
-    return { grid: blocksGridCache, w, h, res: baseRes, imgW, imgH }
-  }
-
-  function findBlockRegions(grid: Int32Array, w: number, h: number) {
-    const visited = new Uint8Array(w * h)
-    const regions: Array<{
-      level: number
-      cells: Array<{ x: number; y: number }>
-    }> = []
-
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const idx = y * w + x
-        if (visited[idx]) continue
-        const level = grid[idx]
-        const region: { level: number; cells: Array<{ x: number; y: number }> } = { level, cells: [] }
-        const stack = [{ x, y }]
-        while (stack.length > 0) {
-          const { x: cx, y: cy } = stack.pop()!
-          const cIdx = cy * w + cx
-          if (cx < 0 || cx >= w || cy < 0 || cy >= h) continue
-          if (visited[cIdx] || grid[cIdx] !== level) continue
-          visited[cIdx] = 1
-          region.cells.push({ x: cx, y: cy })
-          stack.push({ x: cx + 1, y: cy })
-          stack.push({ x: cx - 1, y: cy })
-          stack.push({ x: cx, y: cy + 1 })
-          stack.push({ x: cx, y: cy - 1 })
-        }
-        regions.push(region)
-      }
-    }
-    return regions
-  }
-
-  function traceRegionBoundary(
-    region: { cells: Array<{ x: number; y: number }> },
-    res: number,
-  ) {
-    if (region.cells.length === 0) return []
-    const cellSet = new Set(region.cells.map((c) => `${c.x},${c.y}`))
-    const isInRegion = (x: number, y: number) => cellSet.has(`${x},${y}`)
-    const edges = new Map<string, { x: number; y: number }>()
-
-    for (const cell of region.cells) {
-      const cx = cell.x
-      const cy = cell.y
-      if (!isInRegion(cx, cy - 1))
-        edges.set(`${cx},${cy}`, { x: cx + 1, y: cy })
-      if (!isInRegion(cx + 1, cy))
-        edges.set(`${cx + 1},${cy}`, { x: cx + 1, y: cy + 1 })
-      if (!isInRegion(cx, cy + 1))
-        edges.set(`${cx + 1},${cy + 1}`, { x: cx, y: cy + 1 })
-      if (!isInRegion(cx - 1, cy))
-        edges.set(`${cx},${cy + 1}`, { x: cx, y: cy })
-    }
-
-    if (edges.size === 0) return []
-
-    const points: Array<{ x: number; y: number }> = []
-    const usedEdges = new Set<string>()
-    const [startKey] = edges.keys()
-    let currentKey = startKey
-    const maxIter = edges.size + 10
-    let iter = 0
-
-    while (iter < maxIter) {
-      if (usedEdges.has(currentKey)) break
-      usedEdges.add(currentKey)
-      const [sx, sy] = currentKey.split(",").map(Number)
-      points.push({ x: sx * res, y: sy * res })
-      const next = edges.get(currentKey)
-      if (!next) break
-      currentKey = `${next.x},${next.y}`
-      iter++
-    }
-    return points
-  }
 
   function perpendicularDistance(
     point: { x: number; y: number },
@@ -1413,11 +1056,9 @@ export function createAsciiSketch(
   }
 
   function drawBlocks(s: AsciiSettings) {
-    const result = computeBlocksGrid(s)
-    if (!result || !cachedPixels) return
-    const { grid, w, h, res, imgW, imgH } = result
-
-    const regions = findBlockRegions(grid, w, h)
+    if (!cachedPixels) return
+    const { width: imgW, height: imgH } = cachedPixels
+    const { regions, res } = blocks(s.blocksLevels)
     const scaleX = p.width / imgW
     const scaleY = p.height / imgH
     const smoothingNorm = s.blocksSmoothing / 100
@@ -1427,7 +1068,7 @@ export function createAsciiSketch(
 
     for (const region of regions) {
       if (region.cells.length < minArea) continue
-      const boundary = traceRegionBoundary(region, res)
+      const boundary = regionBoundary(region, res)
       if (boundary.length < 3) continue
 
       // Scale to canvas coords
@@ -1606,8 +1247,6 @@ export function createAsciiSketch(
     const { w, h } = getCanvasSize()
     p.createCanvas(w, h)
     p.noLoop()
-    p.background(settingsRef.current?.bgColor ?? "#0a0a0f")
-    drawPlaceholder()
   }
 
   function drawPlaceholder() {
@@ -1621,18 +1260,17 @@ export function createAsciiSketch(
 
   p.windowResized = () => {
     const { w, h } = getCanvasSize()
-    p.resizeCanvas(w, h)
+    p.resizeCanvas(w, h, true)
     // Invalidate grid caches on resize
     brightnessGrid = null
     brightnessGridCols = 0
     brightnessGridRows = 0
     sizeGrid = null
     sizeGridCols = 0
-    contourColorGrid = null
-    contourGridWidth = 0
-    contourGridHeight = 0
     p.redraw()
   }
+
+  let artwork = createArtworkCache()
 
   p.draw = () => {
     const s = settingsRef.current
@@ -1646,22 +1284,35 @@ export function createAsciiSketch(
       return
     }
 
+    enabled = getEnabledSets(s)
+    weighted = getNormalizedWeights()
     ensurePixelData(img, s.imageVersion)
 
     // Resize canvas if needed
     const { w, h } = getCanvasSize()
     if (Math.abs(p.width - w) > 1 || Math.abs(p.height - h) > 1) {
-      p.resizeCanvas(w, h)
+      p.resizeCanvas(w, h, true)
       brightnessGrid = null
       brightnessGridCols = 0
       brightnessGridRows = 0
       sizeGrid = null
       sizeGridCols = 0
-        contourColorGrid = null
-      contourGridWidth = 0
-      contourGridHeight = 0
     }
 
+    const ctx = p.drawingContext as CanvasRenderingContext2D
+    const cached = artwork.lookup(ctx, s)
+    if (cached) {
+      ctx.putImageData(cached, 0, 0)
+    } else {
+      drawArtwork(s, img)
+      if (s.textureAmount || s.grainAmount) artwork.capture(ctx)
+    }
+    applyTexture(s)
+    applyGrain(s)
+    p.noLoop()
+  }
+
+  function drawArtwork(s: AsciiSettings, img: HTMLImageElement) {
     p.background(s.bgColor)
 
     // Draw original image overlay if enabled
@@ -1691,11 +1342,5 @@ export function createAsciiSketch(
     ) {
       drawSketchElements(s)
     }
-
-    // Apply texture effects
-    applyTexture(s)
-    applyGrain(s)
-
-    p.noLoop()
   }
 }

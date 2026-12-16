@@ -1,3 +1,8 @@
+import { createArtworkCache } from "@/lib/artwork-cache"
+import { previewing } from "@/lib/preview"
+import { strokeBatch, type StrokeBatch } from "@/lib/preview-strokes"
+import { previewEffects } from "@/lib/preview-effects"
+import { fillPaper } from "@/lib/paper"
 import type p5 from 'p5'
 import type { RefObject } from 'react'
 import type { OrganicSettings, PathPoint, OrganicGeometry } from './types'
@@ -30,23 +35,28 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
     p.pixelDensity(1)
     p.colorMode(p.RGB, 255)
     p.noLoop()
-    redrawCanvas()
   }
+
+  const artwork = createArtworkCache()
 
   p.draw = () => {
-    redrawCanvas()
-  }
-
-  function redrawCanvas() {
     const s = settingsRef.current
 
     const [tw, th] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
     if (p.width !== tw || p.height !== th) {
-      p.resizeCanvas(tw, th)
+      p.resizeCanvas(tw, th, true)
       p.colorMode(p.RGB, 255)
       cachedPathKey = ''
     }
 
+    const c = ctx()
+    const effects = s.textureAmount > 0 || s.grainAmount > 0
+    const cached = artwork.lookup(c, s)
+    if (cached) {
+      if (!effects || previewing(p)) c.putImageData(cached, 0, 0)
+      if (effects) applyEffects(s, c, false)
+      return
+    }
     p.background(s.bgColor)
 
     const pk = pathKey(s)
@@ -71,8 +81,6 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
       radialMaxDist: Math.sqrt((p.width / 2) ** 2 + (p.height / 2) ** 2),
     }
 
-    const c = ctx()
-
     // Apply padding clipping
     const pad = s.padding
     if (pad > 0) {
@@ -88,12 +96,15 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
 
     // Render paths using direct canvas API
     const totalPaths = cachedPaths.length
+    const batch = previewing(p) ? strokeBatch(p, c, effects) : null
+    const inks = new Map<number, string[]>()
     const collectedPaths: PathPoint[][] = []
     for (let i = 0; i < totalPaths; i++) {
-      const processed = renderPath(cachedPaths[i], i, s, parsedStops, gradientConsts, c)
+      const processed = renderPath(cachedPaths[i], i, s, parsedStops, gradientConsts, c, batch, inks)
       if (processed) collectedPaths.push(processed)
     }
 
+    batch?.flush(c)
     if (geometryRef) {
       geometryRef.current = { paths: collectedPaths, width: p.width, height: p.height }
     }
@@ -102,13 +113,7 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
       c.restore()
     }
 
-    // Post-processing
-    if (s.textureAmount > 0) {
-      applyCanvasTexture(s)
-    }
-    if (s.grainAmount > 0) {
-      applyGrain(s)
-    }
+    if (effects) applyEffects(s, c, !!batch)
   }
 
   // ============================================
@@ -309,6 +314,8 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
     parsedStops: ParsedStop[],
     gc: GradientConsts,
     c: CanvasRenderingContext2D,
+    batch: StrokeBatch,
+    inks: Map<number, string[]>,
   ): PathPoint[] | null {
     if (path.length < 2) return null
 
@@ -349,6 +356,14 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
       py[i] = y
     }
 
+    // Equal-length paths share the same along-path color sequence this frame.
+    let colors = inks.get(len)
+    if (!batch && gradType === 'pathAlong' && !colors) {
+      colors = []
+      inks.set(len, colors)
+    }
+    let previous = ''
+    if (!batch && !hasTaper) c.lineWidth = baseWeight
     // Draw subdivided line segments
     for (let i = 0; i < len - 1; i++) {
       const t1 = i * invLen
@@ -399,16 +414,23 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
           }
         }
 
-        const [r, g, b] = lerpParsedStops(gradientT, parsedStops)
-        c.strokeStyle = `rgb(${r},${g},${b})`
-
-        if (hasTaper) {
-          const taperCurve = Math.sin(midT * PI)
-          c.lineWidth = Math.max(0.5, baseWeight * (1 - taperAmount + taperAmount * taperCurve))
-        } else {
-          c.lineWidth = baseWeight
+        const width = hasTaper
+          ? Math.max(0.5, baseWeight * (1 - taperAmount + taperAmount * Math.sin(midT * PI)))
+          : baseWeight
+        if (batch) {
+          const [r, g, b] = lerpParsedStops(gradientT, parsedStops)
+          batch.add(sx1, sy1, sx2, sy2, width, r, g, b, 1)
+          continue
         }
-
+        const index = i * subdivisions + sub
+        let color = colors?.[index]
+        if (!color) {
+          const [r, g, b] = lerpParsedStops(gradientT, parsedStops)
+          color = `rgb(${r},${g},${b})`
+          if (colors) colors[index] = color
+        }
+        if (previous !== color) c.strokeStyle = previous = color
+        if (hasTaper) c.lineWidth = width
         c.beginPath()
         c.moveTo(sx1, sy1)
         c.lineTo(sx2, sy2)
@@ -428,65 +450,52 @@ export function createOrganicSketch(p: p5, settingsRef: RefObject<OrganicSetting
   // POST-PROCESSING
   // ============================================
 
-  function applyGrain(s: OrganicSettings) {
-    const c = ctx()
-    const d = p.pixelDensity()
-    const w = p.width * d
-    const h = p.height * d
-    const imageData = c.getImageData(0, 0, w, h)
-    const data = imageData.data
-    const intensity = s.grainAmount / 100
+  // Keep the unscaled values at JS precision so changes in strength round
+  // exactly like the original Float32 map. Retain only the current size.
+  let texture: { width: number; height: number; samples: Float64Array } | undefined
 
-    for (let i = 0; i < data.length; i += 4) {
-      const v = ((Math.random() - 0.5) * intensity * 100) | 0
-      data[i]     = Math.min(255, Math.max(0, data[i] + v))
-      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + v))
-      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + v))
-    }
-
-    c.putImageData(imageData, 0, 0)
+  function textureSamples(width: number, height: number) {
+    if (texture?.width === width && texture.height === height) return texture.samples
+    const samples = new Float64Array(width * height)
+    fillPaper(width, height, 0.1, samples, 1)
+    texture = { width, height, samples }
+    return samples
   }
 
-  function applyCanvasTexture(s: OrganicSettings) {
-    const c = ctx()
-    const d = p.pixelDensity()
-    const w = p.width * d
-    const h = p.height * d
-    const imageData = c.getImageData(0, 0, w, h)
-    const data = imageData.data
+  function applyEffects(s: OrganicSettings, c: CanvasRenderingContext2D, approximate: boolean) {
+    const { width, height } = c.canvas
+    const nmW = Math.ceil(width / 2)
+    const samples = s.textureAmount ? textureSamples(nmW, Math.ceil(height / 2)) : null
     const intensity = s.textureAmount / 100
+    const grain = s.grainAmount / 100
+    if (previewEffects(p, c, {
+      grain: s.grainAmount,
+      paper: samples ? { samples, strength: intensity * 80 } : undefined,
+    })) return
 
-    // Pre-compute noise at half resolution
-    const step = 2
-    const nmW = Math.ceil(w / step)
-    const nmH = Math.ceil(h / step)
-    const noiseMap = new Float32Array(nmW * nmH)
-
-    p.noiseSeed(42)
-    for (let ny = 0; ny < nmH; ny++) {
-      const py = ny * step
-      for (let nx = 0; nx < nmW; nx++) {
-        const px = nx * step
-        const fine = p.noise(px * 0.5, py * 0.5) - 0.5
-        const med = p.noise(px * 0.1 + 100, py * 0.1 + 100) - 0.5
-        const coarse = p.noise(px * 0.02 + 200, py * 0.02 + 200) - 0.5
-        noiseMap[ny * nmW + nx] = (fine * 0.4 + med * 0.35 + coarse * 0.25) * intensity * 80
+    // A single readback for both effects. Write to the clamped array between
+    // passes to preserve the original rounding and clipping.
+    // Never promote a GPU drag preview to the full-quality cache.
+    const image = approximate ? c.getImageData(0, 0, width, height)
+      : new ImageData(artwork.capture(c).data.slice(), width, height)
+    const data = image.data
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4
+        if (samples) {
+          const v = Math.fround(samples[(y >> 1) * nmW + (x >> 1)] * intensity * 80)
+          data[idx] += v
+          data[idx + 1] += v
+          data[idx + 2] += v
+        }
+        if (grain) {
+          const v = ((Math.random() - 0.5) * grain * 100) | 0
+          data[idx] += v
+          data[idx + 1] += v
+          data[idx + 2] += v
+        }
       }
     }
-
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const idx = (y * w + x) * 4
-        const nx = (x / step) | 0
-        const ny = (y / step) | 0
-        const v = noiseMap[ny * nmW + nx]
-
-        data[idx]     = Math.min(255, Math.max(0, data[idx] + v))
-        data[idx + 1] = Math.min(255, Math.max(0, data[idx + 1] + v))
-        data[idx + 2] = Math.min(255, Math.max(0, data[idx + 2] + v))
-      }
-    }
-
-    c.putImageData(imageData, 0, 0)
+    c.putImageData(image, 0, 0)
   }
 }
