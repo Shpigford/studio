@@ -14,7 +14,7 @@ interface SidebarProps {
 }
 
 function SaveDesignButton() {
-  const [status, setStatus] = useState<'idle' | 'saved' | 'duplicate'>('idle')
+  const [label, setLabel] = useState<string | null>(null)
   const toolId = useLocation().pathname.slice(1)
 
   useEffect(() => {
@@ -24,20 +24,16 @@ function SaveDesignButton() {
       const settings = shortcutActions.getSettings?.()
       if (!settings) return
       saveDesign(toolId, settings, canvas).then((result) => {
-        setStatus(result ? 'saved' : 'duplicate')
-        setTimeout(() => setStatus('idle'), 1500)
-        if (result) {
-          window.dispatchEvent(new CustomEvent('studio:designs-changed'))
-        }
+        setLabel(result === 'empty' ? 'Nothing to save' : result ? 'Saved!' : 'Already saved')
+        setTimeout(() => setLabel(null), 1500)
+        if (!result || result === 'empty') return
+        window.dispatchEvent(new CustomEvent('studio:designs-changed'))
       })
     }
     return () => {
       shortcutActions.save = null
     }
   }, [toolId])
-
-  const label =
-    status === 'saved' ? 'Saved!' : status === 'duplicate' ? 'Already saved' : null
 
   return (
     <button

@@ -94,7 +94,9 @@ export async function saveDesign(
   toolId: string,
   settings: Record<string, unknown>,
   canvas: HTMLCanvasElement,
-): Promise<SavedDesign | null> {
+): Promise<SavedDesign | 'empty' | null> {
+  if (!canvas.width || !canvas.height) return 'empty'
+
   const image = getSourceImage(toolId)
   const key = image ? sourceKey(image) : undefined
   const settingsJSON = JSON.stringify(settings)
