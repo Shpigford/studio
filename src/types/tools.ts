@@ -4,7 +4,7 @@ export interface ToolDefinition {
   id: string
   name: string
   icon: string
-  component: React.LazyExoticComponent<React.ComponentType>
+  load: () => Promise<{ default: React.ComponentType }>
 }
 
 export interface ColorStop {

@@ -18,7 +18,6 @@ import { Kbd } from '@/components/ui/kbd'
 import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { createPlotterSketch, PALETTES } from './sketch'
-import { generatePlotterSvg } from './svg'
 import type { PlotterSettings, PlotterGeometry } from './types'
 
 const BG_COLORS = ['#f5f5dc', '#faf0e6', '#fff8e7', '#f0f0f0', '#1a1a1a', '#0d0d0d', '#f5f5f5', '#e8e4d9']
@@ -210,8 +209,7 @@ export default function Plotter() {
   function handleExportSVG() {
     const geo = geometryRef.current
     if (!geo) return
-    const svg = generatePlotterSvg(geo)
-    if (svg) exportSVG(svg, generateFilename('plotter', 'svg'))
+    exportSVG({ tool: 'plotter', args: [geo] })
   }
 
   function handleExportPNG() {

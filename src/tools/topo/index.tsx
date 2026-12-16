@@ -17,7 +17,6 @@ import { Kbd } from '@/components/ui/kbd'
 import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { createTopoSketch } from './sketch'
-import { generateTopoSvg } from './svg'
 import type { TopoSettings, TopoGeometry } from './types'
 
 const DEFAULTS: TopoSettings = {
@@ -125,8 +124,7 @@ export default function Topo() {
   function handleExportSVG() {
     const geo = geometryRef.current
     if (!geo) return
-    const svg = generateTopoSvg(geo, settings)
-    if (svg) exportSVG(svg, generateFilename('topo', 'svg'))
+    exportSVG({ tool: 'topo', args: [geo, settings] })
   }
 
   function handleExportPNG() {

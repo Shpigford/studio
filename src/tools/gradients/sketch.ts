@@ -1,3 +1,4 @@
+import { previewing, previewSize } from "@/lib/preview"
 import type p5 from 'p5'
 import type { RefObject, MutableRefObject } from 'react'
 import type { GradientsSettings } from './types'
@@ -244,7 +245,6 @@ export function createGradientsSketch(
   settingsRef: RefObject<GradientsSettings>,
   recorderRef: MutableRefObject<Recorder | null>,
 ) {
-  let shaderGraphics: p5.Graphics
   let gradientShader: p5.Shader
   let animationTime = 0
   let wasAnimating = false
@@ -316,14 +316,13 @@ export function createGradientsSketch(
     const [w, h] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
     cachedCanvasW = w
     cachedCanvasH = h
-    p.createCanvas(w, h)
+    p.createCanvas(w, h, p.WEBGL)
     p.pixelDensity(1)
 
-    shaderGraphics = p.createGraphics(w, h, p.WEBGL)
-    gradientShader = shaderGraphics.createShader(vertShader, fragShader)
+    p.noStroke()
+    gradientShader = p.createShader(vertShader, fragShader)
 
     p.noLoop()
-    p.redraw()
   }
 
   p.draw = () => {
@@ -342,25 +341,21 @@ export function createGradientsSketch(
     }
 
     // Resize canvas if preset changed
-    const [tw, th] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
+    const size = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
+    const [tw, th] = !recorderRef.current && previewing(p)
+      ? previewSize(...size, p.drawingContext.canvas instanceof HTMLCanvasElement ? p.drawingContext.canvas.parentElement : null)
+      : size
     if (p.width !== tw || p.height !== th) {
       cachedCanvasW = tw
       cachedCanvasH = th
-      p.resizeCanvas(tw, th)
-      shaderGraphics.remove()
-      shaderGraphics = p.createGraphics(tw, th, p.WEBGL)
-      gradientShader = shaderGraphics.createShader(vertShader, fragShader)
+      p.resizeCanvas(tw, th, true)
     }
 
-    // Render shader to offscreen graphics
-    shaderGraphics.shader(gradientShader)
+    // Render straight into the displayed canvas, also used for PNG and MP4.
+    p.shader(gradientShader)
     setShaderUniforms(gradientShader)
-    shaderGraphics.rect(0, 0, tw, th)
+    p.rect(0, 0, tw, th)
 
-    // Draw to main canvas
-    p.image(shaderGraphics, 0, 0, p.width, p.height)
-
-    // Record frame if recording (capture from main 2D canvas, not WebGL buffer)
     if (recorderRef.current) {
       const canvas = (p as P5Any).canvas
       if (canvas) {

@@ -1,4 +1,4 @@
-import type { DitherCell } from "./types"
+import { hexToRgb } from "@/lib/color"
 
 // ============================================================
 // Bayer matrices
@@ -53,11 +53,6 @@ function getPatternThreshold(
   y: number,
   cellSize: number,
 ): number {
-  const n = parseInt(pattern.replace("bayer", ""))
-  if (BAYER_NORM[n]) {
-    return BAYER_NORM[n][y % n][x % n]
-  }
-
   const nx = (x % cellSize) / cellSize
   const ny = (y % cellSize) / cellSize
   const cx = 0.5,
@@ -115,14 +110,14 @@ export function generateGradientGrid(
   cellSize: number,
   height: number,
   angle: number,
-): { grid: number[][]; cols: number; rows: number } {
+): { grid: Float64Array[]; cols: number; rows: number } {
   const cols = Math.ceil(size / cellSize)
   const rows = Math.ceil((height || size) / cellSize)
   const angleRad = ((angle || 0) * Math.PI) / 180
 
-  const grid = new Array<number[]>(rows)
+  const grid = new Array<Float64Array>(rows)
   for (let gy = 0; gy < rows; gy++) {
-    grid[gy] = new Array<number>(cols)
+    grid[gy] = new Float64Array(cols)
     for (let gx = 0; gx < cols; gx++) {
       const nx = gx / (cols - 1 || 1)
       const ny = gy / (rows - 1 || 1)
@@ -164,145 +159,111 @@ export function generateGradientGrid(
 // Dithering core
 // ============================================================
 
-function mapToColor(
-  brightness: number,
-  palette: string[],
-  percentages: number[],
-): { index: number } {
-  const n = palette.length
-  const cumulative: number[] = []
-  let sum = 0
-  for (let i = 0; i < n; i++) {
-    sum += percentages[i]
-    cumulative.push(sum / 100)
-  }
-
-  for (let i = 0; i < n; i++) {
-    if (brightness <= cumulative[i]) {
-      return { index: i }
-    }
-  }
-  return { index: n - 1 }
+export type EngineSettings = {
+  pattern: string
+  mode: string
+  style: string
+  shape: string
+  cellSize: number
+  angle: number
+  scale: number
+  offsetX: number
+  offsetY: number
+  palette: string[]
+  percentages: number[]
 }
 
-export function ditherImage(
-  luminanceGrid: number[][],
+// Stream the same cells to the screen and SVG without a second grid of objects.
+export function forEachCell(
+  luminanceGrid: ArrayLike<number>[],
   cols: number,
   rows: number,
-  settings: {
-    pattern: string
-    mode: string
-    style: string
-    cellSize: number
-    angle: number
-    scale: number
-    offsetX: number
-    offsetY: number
-    palette: string[]
-    percentages: number[]
-  },
-): DitherCell[][] {
-  const {
-    pattern,
-    mode,
-    style,
-    cellSize,
-    angle,
-    scale: radialScale,
-    offsetX,
-    offsetY,
-    palette,
-    percentages,
-  } = settings
-
-  const result = new Array<DitherCell[]>(rows)
+  settings: EngineSettings,
+  visit: (x: number, y: number, color: number, size: number) => void,
+): void {
+  const { pattern, mode, style, cellSize, angle, percentages } = settings
+  const matrix = pattern.startsWith("bayer") ? BAYER_NORM[Number(pattern.slice(5))] : undefined
+  const period = Math.max(2, Math.floor(cellSize / 2))
   const angleRad = (angle * Math.PI) / 180
+  const cos = Math.cos(angleRad), sin = Math.sin(angleRad)
+  const centerX = 0.5 + settings.offsetX / 100
+  const centerY = 0.5 + settings.offsetY / 100
+  let sum = 0
+  const cuts = percentages.map(weight => (sum += weight) / 100)
 
   for (let y = 0; y < rows; y++) {
-    result[y] = new Array<DitherCell>(cols)
+    const ny = y / rows
+    const thresholds = matrix?.[y % matrix.length]
     for (let x = 0; x < cols; x++) {
       let brightness = luminanceGrid[y][x]
-
       const nx = x / cols
-      const ny = y / rows
-
       if (mode === "linear") {
-        const gradient = nx * Math.cos(angleRad) + ny * Math.sin(angleRad)
-        brightness = brightness * 0.7 + gradient * 0.3
-        brightness = Math.max(0, Math.min(1, brightness))
+        const gradient = nx * cos + ny * sin
+        brightness = Math.max(0, Math.min(1, brightness * 0.7 + gradient * 0.3))
       } else if (mode === "radial") {
-        const ox = offsetX / 100
-        const oy = offsetY / 100
-        const dx = nx - (0.5 + ox)
-        const dy = ny - (0.5 + oy)
-        const dist = Math.sqrt(dx * dx + dy * dy) * (radialScale / 100) * 2
-        brightness = brightness * 0.7 + dist * 0.3
-        brightness = Math.max(0, Math.min(1, brightness))
+        const dx = nx - centerX
+        const dy = ny - centerY
+        const dist = Math.sqrt(dx * dx + dy * dy) * (settings.scale / 100) * 2
+        brightness = Math.max(0, Math.min(1, brightness * 0.7 + dist * 0.3))
       }
 
+      let size = 1
       if (style === "scaled") {
-        const colorInfo = mapToColor(brightness, palette, percentages)
-        result[y][x] = { colorIndex: colorInfo.index, size: 1 - brightness }
+        size = 1 - brightness
       } else {
-        let threshold: number
-        if (pattern.startsWith("bayer")) {
-          const n = parseInt(pattern.replace("bayer", ""))
-          threshold = BAYER_NORM[n][y % n][x % n]
-        } else {
-          threshold = getPatternThreshold(
-            pattern,
-            x,
-            y,
-            Math.max(2, Math.floor(cellSize / 2)),
-          )
-        }
-        const adjusted = brightness + (threshold - 0.5) * 0.5
-        const colorInfo = mapToColor(
-          Math.max(0, Math.min(1, adjusted)),
-          palette,
-          percentages,
-        )
-        result[y][x] = { colorIndex: colorInfo.index, size: 1.0 }
+        const threshold = thresholds
+          ? thresholds[x % thresholds.length]
+          : getPatternThreshold(pattern, x, y, period)
+        brightness = Math.max(0, Math.min(1, brightness + (threshold - 0.5) * 0.5))
       }
+
+      let color = cuts.length - 1
+      for (let i = 0; i < cuts.length - 1; i++) {
+        if (brightness <= cuts[i]) {
+          color = i
+          break
+        }
+      }
+      visit(x, y, color, size)
     }
   }
-
-  return result
 }
 
 // ============================================================
 // Image processing
 // ============================================================
 
-export function processImageToGrid(
-  image: HTMLImageElement,
-  cellSize: number,
-): { grid: number[][]; cols: number; rows: number } {
-  const cols = Math.ceil(image.width / cellSize)
-  const rows = Math.ceil(image.height / cellSize)
-
-  const tmpCanvas = document.createElement("canvas")
-  tmpCanvas.width = image.width
-  tmpCanvas.height = image.height
-  const ctx = tmpCanvas.getContext("2d")!
+export function readImagePixels(image: HTMLImageElement): ImageData {
+  const { width, height } = image
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext("2d")!
   ctx.drawImage(image, 0, 0)
-  const imageData = ctx.getImageData(0, 0, image.width, image.height)
-  const data = imageData.data
+  return ctx.getImageData(0, 0, width, height)
+}
 
-  const grid = new Array<number[]>(rows)
+export function processImageToGrid(
+  { width, height, data }: ImageData,
+  cellSize: number,
+): { grid: Float64Array[]; cols: number; rows: number } {
+  const cols = Math.ceil(width / cellSize)
+  const rows = Math.ceil(height / cellSize)
+
+  const grid = new Array<Float64Array>(rows)
   for (let gy = 0; gy < rows; gy++) {
-    grid[gy] = new Array<number>(cols)
+    grid[gy] = new Float64Array(cols)
     for (let gx = 0; gx < cols; gx++) {
       let totalLum = 0
       let count = 0
       const startX = gx * cellSize
       const startY = gy * cellSize
-      const endX = Math.min(startX + cellSize, image.width)
-      const endY = Math.min(startY + cellSize, image.height)
+      const endX = Math.min(startX + cellSize, width)
+      const endY = Math.min(startY + cellSize, height)
 
       for (let py = startY; py < endY; py++) {
         for (let px = startX; px < endX; px++) {
-          const i = (py * image.width + px) * 4
+          const i = (py * width + px) * 4
           const lum =
             (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255
           totalLum += lum
@@ -321,7 +282,7 @@ export function processImageToGrid(
 // ============================================================
 
 function drawShape(
-  ctx: CanvasRenderingContext2D,
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   shape: string,
   cx: number,
   cy: number,
@@ -352,41 +313,79 @@ function drawShape(
   }
 }
 
+// Dense threshold grids repeat one identical stamp per ink. Rasterize a
+// single strip, including the opaque background behind antialiased edges.
+function renderStamps(
+  ctx: CanvasRenderingContext2D, grid: ArrayLike<number>[], cols: number, rows: number,
+  settings: EngineSettings,
+) {
+  const { palette, shape, cellSize: size } = settings
+  const strip = new OffscreenCanvas(size, size * palette.length)
+  const pen = strip.getContext("2d")
+  if (!pen) return false
+  pen.fillStyle = palette[palette.length - 1]
+  pen.fillRect(0, 0, strip.width, strip.height)
+  for (let i = 0; i < palette.length - 1; i++) {
+    pen.fillStyle = palette[i]
+    drawShape(pen, shape, size / 2, size * (i + 0.5), size, 1)
+  }
+  const stamps = new Uint32Array(pen.getImageData(0, 0, strip.width, strip.height).data.buffer)
+  const width = cols * size
+  const image = ctx.createImageData(width, rows * size)
+  const pixels = new Uint32Array(image.data.buffer)
+  forEachCell(grid, cols, rows, settings, (x, y, color) => {
+    let source = color * size * size
+    let dest = (y * width + x) * size
+    for (let row = 0; row < size; row++, dest += width) {
+      for (let col = 0; col < size; col++) pixels[dest + col] = stamps[source++]
+    }
+  })
+  ctx.putImageData(image, 0, 0)
+  return true
+}
+
 export function renderDither(
   ctx: CanvasRenderingContext2D,
-  dithered: DitherCell[][],
+  grid: ArrayLike<number>[],
   cols: number,
   rows: number,
-  settings: {
-    cellSize: number
-    palette: string[]
-    style: string
-    shape: string
-  },
+  settings: EngineSettings,
 ): void {
   const { cellSize, palette, style, shape } = settings
   const width = cols * cellSize
   const height = rows * cellSize
 
-  ctx.fillStyle = palette[palette.length - 1]
-  ctx.fillRect(0, 0, width, height)
+  const fixed = style === "threshold" && Number.isInteger(cellSize) && typeof OffscreenCanvas !== "undefined"
+  // With larger shapes the extra full-canvas pixel upload outweighs path setup.
+  if (fixed && (shape === "circle" || shape === "diamond") && cellSize <= 4 &&
+      cols * rows >= 16384 && renderStamps(ctx, grid, cols, rows, settings)) return
 
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const cell = dithered[y][x]
-      if (cell.colorIndex === palette.length - 1) continue
-
-      const cx = x * cellSize + cellSize / 2
-      const cy = y * cellSize + cellSize / 2
-
-      ctx.fillStyle = palette[cell.colorIndex]
-
-      if (style === "scaled") {
-        if (cell.size < 0.01) continue
-        drawShape(ctx, shape, cx, cy, cellSize, cell.size)
-      } else {
-        drawShape(ctx, shape, cx, cy, cellSize, 1.0)
-      }
+  if (fixed && shape === "square") {
+    const colors = palette.map(hexToRgb)
+    if (colors.every(color => color !== null)) {
+      // Pack in native byte order. Upload one pixel per cell and let the
+      // canvas scale it by an integer factor without filtering.
+      const rgba = new Uint8Array(colors.flatMap(({ r, g, b }) => [r, g, b, 255]))
+      const inks = new Uint32Array(rgba.buffer)
+      const cells = new OffscreenCanvas(cols, rows)
+      const cellContext = cells.getContext("2d")!
+      const image = cellContext.createImageData(cols, rows)
+      const pixels = new Uint32Array(image.data.buffer)
+      forEachCell(grid, cols, rows, settings, (x, y, color) => {
+        pixels[y * cols + x] = inks[color]
+      })
+      cellContext.putImageData(image, 0, 0)
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(cells, 0, 0, width, height)
+      return
     }
   }
+
+  ctx.fillStyle = palette[palette.length - 1]
+  ctx.fillRect(0, 0, width, height)
+  forEachCell(grid, cols, rows, settings, (x, y, color, size) => {
+    if (color === palette.length - 1 || size < 0.01) return
+    ctx.fillStyle = palette[color]
+    drawShape(ctx, shape, (x + 0.5) * cellSize, (y + 0.5) * cellSize, cellSize, size)
+  })
 }

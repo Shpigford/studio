@@ -34,8 +34,3 @@ export type DitherSettings = {
   // Palette
   colors: PaletteColor[]
 }
-
-export type DitherCell = {
-  colorIndex: number
-  size: number
-}

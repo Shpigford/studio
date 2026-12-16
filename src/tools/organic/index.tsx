@@ -18,7 +18,6 @@ import { Kbd } from '@/components/ui/kbd'
 import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { createOrganicSketch } from './sketch'
-import { generateOrganicSvg } from './svg'
 import type { OrganicSettings, OrganicGeometry } from './types'
 import type { ColorStop } from '@/types/tools'
 
@@ -158,8 +157,7 @@ export default function Organic() {
   function handleExportSVG() {
     const geo = geometryRef.current
     if (!geo) return
-    const svg = generateOrganicSvg(geo, settings)
-    if (svg) exportSVG(svg, generateFilename('organic', 'svg'))
+    exportSVG({ tool: 'organic', args: [geo, settings] })
   }
 
   function handleExportPNG() {

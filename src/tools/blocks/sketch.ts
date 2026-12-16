@@ -1,3 +1,5 @@
+import { previewEffects } from "@/lib/preview-effects"
+import { fillPaper } from "@/lib/paper"
 import type p5 from 'p5'
 import type { RefObject } from 'react'
 import type { BlocksSettings, RectBlock, PolyBlock, BlocksGeometry } from './types'
@@ -27,8 +29,7 @@ export function createBlocksSketch(p: p5, settingsRef: RefObject<BlocksSettings>
   let cachedPolys: PolyBlock[] = []
   let cachedLayoutKey = ''
 
-  // Pre-effects canvas cache — avoids redrawing geometry when only effects change,
-  // and avoids re-running effects when only geometry changes with same effect params.
+  // Pre-effects canvas cache — avoids redrawing geometry when only effects change.
   let preEffectsCanvas: OffscreenCanvas | null = null
   let cachedDrawKey = ''
   let cachedNoiseMap: Float32Array | null = null
@@ -51,20 +52,15 @@ export function createBlocksSketch(p: p5, settingsRef: RefObject<BlocksSettings>
     p.pixelDensity(1)
     p.colorMode(p.RGB, 255)
     p.noLoop()
-    redrawCanvas()
   }
 
   p.draw = () => {
-    redrawCanvas()
-  }
-
-  function redrawCanvas() {
     const s = settingsRef.current
 
     // Resize canvas if needed
     const [tw, th] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
     if (p.width !== tw || p.height !== th) {
-      p.resizeCanvas(tw, th)
+      p.resizeCanvas(tw, th, true)
       p.colorMode(p.RGB, 255)
       cachedLayoutKey = '' // force recompute
       cachedDrawKey = '' // force geometry redraw
@@ -479,48 +475,44 @@ export function createBlocksSketch(p: p5, settingsRef: RefObject<BlocksSettings>
     const d = p.pixelDensity()
     const w = p.width * d
     const h = p.height * d
-    const imageData = c.getImageData(0, 0, w, h)
-    const data = imageData.data
-
     const textureStrength = s.texture / 100
     const grainStrength = s.grain / 100
     const halftoneStrength = s.halftone / 100
+
+    // Noise map only depends on canvas dimensions (always seeded with 42).
+    // Cache it so dragging texture/grain sliders doesn't recompute Perlin noise.
+    let noiseMap: Float32Array | null = null
+    let nmW = 0
+    if (textureStrength > 0) {
+      const dims = `${w}|${h}|${d}`
+      if (cachedNoiseMap && cachedNoiseMapDims === dims) {
+        noiseMap = cachedNoiseMap
+        nmW = cachedNoiseMapW
+      } else {
+        const step = 2
+        nmW = Math.ceil(w / (d * step))
+        const nmH = Math.ceil(h / (d * step))
+        noiseMap = new Float32Array(nmW * nmH)
+        fillPaper(nmW, nmH, 0.08, noiseMap, 2)
+        cachedNoiseMap = noiseMap
+        cachedNoiseMapW = nmW
+        cachedNoiseMapDims = dims
+      }
+    }
+
+    if (previewEffects(p, c, {
+      grain: grainStrength * 70,
+      paper: noiseMap ? { samples: noiseMap, strength: textureStrength * 50 } : undefined,
+      halftone: [halftoneStrength * 0.7, s.halftoneSize * 2, s.halftoneAngle * Math.PI / 180, s.halftoneMisalign * 0.04],
+    })) return
+
+    const imageData = c.getImageData(0, 0, w, h)
+    const data = imageData.data
 
     // Texture + grain pass
     if (textureStrength > 0 || grainStrength > 0) {
       const textureVariation = textureStrength * 50
       const grainVariation = grainStrength * 35
-
-      // Noise map only depends on canvas dimensions (always seeded with 42).
-      // Cache it so dragging texture/grain sliders doesn't recompute Perlin noise.
-      let noiseMap: Float32Array | null = null
-      let nmW = 0
-      if (textureStrength > 0) {
-        const dims = `${w}|${h}|${d}`
-        if (cachedNoiseMap && cachedNoiseMapDims === dims) {
-          noiseMap = cachedNoiseMap
-          nmW = cachedNoiseMapW
-        } else {
-          p.noiseSeed(42)
-          const step = 2
-          nmW = Math.ceil(w / (d * step))
-          const nmH = Math.ceil(h / (d * step))
-          noiseMap = new Float32Array(nmW * nmH)
-          for (let ny = 0; ny < nmH; ny++) {
-            const py = ny * step
-            for (let nx = 0; nx < nmW; nx++) {
-              const px = nx * step
-              const fine = p.noise(px * 0.5, py * 0.5) - 0.5
-              const med = p.noise(px * 0.08 + 100, py * 0.08 + 100) - 0.5
-              const coarse = p.noise(px * 0.02 + 200, py * 0.02 + 200) - 0.5
-              noiseMap[ny * nmW + nx] = (fine * 0.4 + med * 0.35 + coarse * 0.25) * 2
-            }
-          }
-          cachedNoiseMap = noiseMap
-          cachedNoiseMapW = nmW
-          cachedNoiseMapDims = dims
-        }
-      }
 
       const invD2 = 1 / (d * 2)
       const hasGrain = grainStrength > 0
@@ -592,8 +584,9 @@ export function createBlocksSketch(p: p5, settingsRef: RefObject<BlocksSettings>
           const i = (rowOffset + x) * 4
           const rotX = x * cosA - rotYsinA
           const rotY = x * sinA + rotYcosA
-          const gridX = ((rotX % dotSpacing) + dotSpacing) % dotSpacing
-          const gridY = ((rotY % dotSpacing) + dotSpacing) % dotSpacing
+          // Positive remainders for rotated coordinates without four modulo operations per pixel.
+          const gridX = rotX - Math.floor(rotX / dotSpacing) * dotSpacing
+          const gridY = rotY - Math.floor(rotY / dotSpacing) * dotSpacing
           const dx = gridX - centerX
           const dy = gridY - centerY
           // Compare dist² instead of dist to avoid sqrt

@@ -1,6 +1,8 @@
+import type { StrokeBatch } from "@/lib/preview-strokes"
 import type p5 from 'p5'
 
 export type LineProperties = {
+  batch?: StrokeBatch
   frequencies: number[]
   phases: number[]
   opacities: number[]

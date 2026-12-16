@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSettings } from "@/hooks/use-settings"
 import { CanvasArea } from "@/components/canvas-area"
 import { Sidebar } from "@/components/sidebar"
@@ -18,11 +18,10 @@ import { resolveCanvasSize } from "@/lib/canvas-size"
 import type { DitherSettings } from "./types"
 import {
   generateGradientGrid,
-  ditherImage,
   processImageToGrid,
+  readImagePixels,
   renderDither,
 } from "./engine"
-import { generateDitherSvg } from "./svg"
 import {
   DEFAULTS,
   PALETTE_PRESETS,
@@ -37,14 +36,13 @@ export default function Dither() {
   const [settings, update, reset] = useSettings<DitherSettings>("dither", DEFAULTS)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const sourceImageRef = useRef<HTMLImageElement | null>(null)
-  const gridRef = useRef<{
-    grid: number[][]
-    cols: number
-    rows: number
-  } | null>(null)
-  // Counter to force re-render after grid changes (refs don't trigger renders)
-  const [gridVersion, setGridVersion] = useState(0)
+  const [image, setImage] = useState<ImageData | null>(null)
+  const { sourceType, gradientType, canvasPreset, customWidth, customHeight, cellSize, gradientAngle } = settings
+  const source = useMemo(() => {
+    if (sourceType === "image") return image && processImageToGrid(image, cellSize)
+    const [w, h] = resolveCanvasSize(canvasPreset, customWidth, customHeight)
+    return generateGradientGrid(gradientType, w, cellSize, h, gradientAngle)
+  }, [sourceType, image, cellSize, canvasPreset, customWidth, customHeight, gradientType, gradientAngle])
 
   const buildEngineSettings = useCallback((s: DitherSettings) => {
     const totalWeight = s.colors.reduce((sum, c) => sum + c.weight, 0)
@@ -65,85 +63,35 @@ export default function Dither() {
     }
   }, [])
 
-  // Render dithered result to canvas
-  const render = useCallback(() => {
+  useEffect(() => {
     const canvas = canvasRef.current
-    const g = gridRef.current
-    if (!canvas || !g) return
-
-    const engineSettings = buildEngineSettings(settings)
-    const dithered = ditherImage(g.grid, g.cols, g.rows, engineSettings)
-
-    const width = g.cols * settings.cellSize
-    const height = g.rows * settings.cellSize
-    canvas.width = width
-    canvas.height = height
-    const ctx = canvas.getContext("2d")!
-    renderDither(ctx, dithered, g.cols, g.rows, engineSettings)
-  }, [settings, buildEngineSettings])
-
-  // Generate gradient grid and trigger re-render
-  const generateGrid = useCallback(() => {
-    const [gw, gh] = resolveCanvasSize(settings.canvasPreset, settings.customWidth, settings.customHeight)
-    gridRef.current = generateGradientGrid(
-      settings.gradientType,
-      gw,
-      settings.cellSize,
-      gh,
-      settings.gradientAngle,
-    )
-    sourceImageRef.current = null
-    setGridVersion((v) => v + 1)
-  }, [
-    settings.gradientType,
-    settings.canvasPreset,
-    settings.customWidth,
-    settings.customHeight,
-    settings.gradientAngle,
-    settings.cellSize,
-  ])
-
-  // Re-generate source when source params change
-  useEffect(() => {
-    if (settings.sourceType === "gradient") {
-      generateGrid()
-    } else if (sourceImageRef.current) {
-      gridRef.current = processImageToGrid(
-        sourceImageRef.current,
-        settings.cellSize,
-      )
-      setGridVersion((v) => v + 1)
+    if (!canvas) return
+    if (!source) {
+      canvas.width = 0
+      return
     }
-  }, [
-    settings.sourceType,
-    settings.gradientType,
-    settings.canvasPreset,
-    settings.customWidth,
-    settings.customHeight,
-    settings.gradientAngle,
-    settings.cellSize,
-    generateGrid,
-  ])
 
-  // Re-render when settings or grid version changes
-  useEffect(() => {
-    render()
-  }, [render, gridVersion])
+    const { cols, rows, grid } = source
+    const width = cols * cellSize
+    const height = rows * cellSize
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
+    const ctx = canvas.getContext("2d")!
+    renderDither(ctx, grid, cols, rows, buildEngineSettings(settings))
+  }, [source, settings, cellSize, buildEngineSettings])
 
   // Image upload handler
   const loadImageFromDataUrl = useCallback(
     (dataUrl: string) => {
       const img = new Image()
       img.onload = () => {
-        sourceImageRef.current = img
+        setImage(readImagePixels(img))
         setSourceImage('dither', dataUrl)
-        gridRef.current = processImageToGrid(img, settings.cellSize)
         update({ sourceType: "image" })
-        setGridVersion((v) => v + 1)
       }
       img.src = dataUrl
     },
-    [update, settings.cellSize],
+    [update],
   )
 
   const handleImageFile = useCallback(
@@ -162,7 +110,7 @@ export default function Dither() {
     if (!mountedRef.current) {
       mountedRef.current = true
       const src = getSourceImage('dither')
-      if (src && !sourceImageRef.current) loadImageFromDataUrl(src)
+      if (src) loadImageFromDataUrl(src)
     }
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
@@ -196,12 +144,10 @@ export default function Dither() {
   }, [])
 
   const handleExportSVG = useCallback(() => {
-    const g = gridRef.current
-    if (!g) return
+    if (!source) return
     const engineSettings = buildEngineSettings(settings)
-    const svg = generateDitherSvg(g.grid, g.cols, g.rows, engineSettings)
-    if (svg) exportSVG(svg, generateFilename("dither", "svg"))
-  }, [settings, buildEngineSettings])
+    exportSVG({ tool: 'dither', args: [source.grid, source.cols, source.rows, engineSettings] })
+  }, [source, settings, buildEngineSettings])
 
   const randomizeColors = useCallback(() => {
     update({ colors: createRandomPalette() })

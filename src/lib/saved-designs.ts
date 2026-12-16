@@ -7,22 +7,41 @@ export type SavedDesign = {
   name: string
   settings: Record<string, unknown>
   thumbnail: string
-  sourceImage?: string  // data URL of uploaded source image (ASCII, Dither)
+  sourceKey?: string
   createdAt: number
 }
 
-const DB_NAME = 'studio-saved-designs'
-const STORE_NAME = 'designs'
-const DB_VERSION = 1
+// Cheap candidate filter only. Always compare the full images before declaring a duplicate.
+function sourceKey(image: string) {
+  let hash = 0
+  for (let i = 0; i < image.length; i += 257) hash = Math.imul(hash, 31) + image.charCodeAt(i) | 0
+  return image.length + '-' + hash
+}
 
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    const req = indexedDB.open('studio-saved-designs', 2)
     req.onupgradeneeded = () => {
       const db = req.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' })
-        store.createIndex('createdAt', 'createdAt')
+      const images = db.createObjectStore('images')
+      const existing = db.objectStoreNames.contains('designs')
+      const designs = existing
+        ? req.transaction!.objectStore('designs')
+        : db.createObjectStore('designs', { keyPath: 'id' })
+      designs.createIndex('toolId', 'toolId')
+      if (!existing) return
+
+      // Migrate one original at a time, atomically with the version upgrade.
+      const request = designs.openCursor()
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor) return
+        const { sourceImage, ...design } = cursor.value
+        if (sourceImage) {
+          images.put(sourceImage, design.id)
+          cursor.update({ ...design, sourceKey: sourceKey(sourceImage) })
+        }
+        cursor.continue()
       }
     }
     req.onsuccess = () => resolve(req.result)
@@ -30,21 +49,35 @@ function openDB(): Promise<IDBDatabase> {
   })
 }
 
-function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDB().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const store = db.transaction(STORE_NAME, mode).objectStore(STORE_NAME)
-        const req = fn(store)
-        req.onsuccess = () => resolve(req.result)
-        req.onerror = () => reject(req.error)
-      }),
-  )
+function read<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+async function transaction<T>(
+  mode: IDBTransactionMode,
+  run: (designs: IDBObjectStore, images: IDBObjectStore) => Promise<T>,
+): Promise<T> {
+  const db = await openDB()
+  const tx = db.transaction(['designs', 'images'], mode)
+  db.close()
+  const done = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+  const [result] = await Promise.all([run(tx.objectStore('designs'), tx.objectStore('images')), done])
+  return result
 }
 
 export async function getSavedDesigns(): Promise<SavedDesign[]> {
-  const all = await tx<SavedDesign[]>('readonly', (s) => s.getAll())
+  const all = await transaction('readonly', designs => read<SavedDesign[]>(designs.getAll()))
   return all.sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export function getDesignImage(id: string) {
+  return transaction('readonly', (_, images) => read<string | undefined>(images.get(id)))
 }
 
 function generateThumbnail(canvas: HTMLCanvasElement): string {
@@ -61,44 +94,41 @@ export async function saveDesign(
   toolId: string,
   settings: Record<string, unknown>,
   canvas: HTMLCanvasElement,
-): Promise<SavedDesign | null> {
-  const all = await getSavedDesigns()
-  const sourceImage = getSourceImage(toolId)
+): Promise<SavedDesign | 'empty' | null> {
+  if (!canvas.width || !canvas.height) return 'empty'
 
-  // Source image is part of the design identity for image-based tools.
+  const image = getSourceImage(toolId)
+  const key = image ? sourceKey(image) : undefined
   const settingsJSON = JSON.stringify(settings)
-  const duplicate = all.find(
-    (d) =>
-      d.toolId === toolId &&
-      JSON.stringify(d.settings) === settingsJSON &&
-      (d.sourceImage ?? null) === sourceImage,
-  )
-  if (duplicate) return null
+  const thumbnail = generateThumbnail(canvas)
+  return transaction('readwrite', async (designs, images) => {
+    const all = await read<SavedDesign[]>(designs.index('toolId').getAll(toolId))
+    for (const d of all) {
+      if (d.sourceKey !== key || JSON.stringify(d.settings) !== settingsJSON) continue
+      if (!image || await read(images.get(d.id)) === image) return null
+    }
 
-  const count = all.filter((d) => d.toolId === toolId).length
-  const toolName = tools.find((t) => t.id === toolId)?.name ?? toolId
-
-  const design: SavedDesign = {
-    id: crypto.randomUUID(),
-    toolId,
-    name: `${toolName} #${count + 1}`,
-    settings: { ...settings },
-    thumbnail: generateThumbnail(canvas),
-    ...(sourceImage ? { sourceImage } : {}),
-    createdAt: Date.now(),
-  }
-
-  await tx('readwrite', (s) => s.put(design))
-  return design
+    const toolName = tools.find(t => t.id === toolId)?.name ?? toolId
+    const design = {
+      id: crypto.randomUUID(), toolId, name: `${toolName} #${all.length + 1}`,
+      settings: { ...settings }, thumbnail, sourceKey: key, createdAt: Date.now(),
+    }
+    designs.put(design)
+    if (image) images.put(image, design.id)
+    return design
+  })
 }
 
-export async function deleteDesign(id: string): Promise<void> {
-  await tx('readwrite', (s) => s.delete(id))
+export async function deleteDesign(id: string) {
+  await transaction('readwrite', async (designs, images) => {
+    designs.delete(id)
+    images.delete(id)
+  })
 }
 
-export async function renameDesign(id: string, name: string): Promise<void> {
-  const design = await tx<SavedDesign>('readonly', (s) => s.get(id))
-  if (!design) return
-  design.name = name
-  await tx('readwrite', (s) => s.put(design))
+export async function renameDesign(id: string, name: string) {
+  await transaction('readwrite', async designs => {
+    const design = await read(designs.get(id))
+    if (design) designs.put({ ...design, name })
+  })
 }

@@ -17,7 +17,6 @@ import { Kbd } from '@/components/ui/kbd'
 import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { createBlocksSketch, PALETTES } from './sketch'
-import { generateBlocksSvg } from './svg'
 import type { BlocksSettings, BlocksGeometry } from './types'
 
 const DEFAULTS: BlocksSettings = {
@@ -104,8 +103,7 @@ export default function Blocks() {
   function handleExportSVG() {
     const geo = geometryRef.current
     if (!geo) return
-    const svg = generateBlocksSvg(geo, settings)
-    if (svg) exportSVG(svg, generateFilename('blocks', 'svg'))
+    exportSVG({ tool: 'blocks', args: [geo, settings] })
   }
 
   function handleExportPNG() {
