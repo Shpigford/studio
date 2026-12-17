@@ -26,7 +26,7 @@ export const editors = {
     settings: { gradientType: "linear", pattern: "crosses", shapeType: "diamond", cellSize: 15 },
     tips: [
       "Choose the source with `gradientType`. Use `ditherStyle=threshold` for patterns like crosses or lines. For dots that shrink toward the light, use `ditherStyle=scaled` and `shapeType=circle`. Scaled mode ignores `pattern`.",
-      "Keep `ditherMode=image` for the original brightness field. This mode still uses a generated gradient. Photos stay in the browser. Use Host PNG with permission for a photo.",
+      "Keep `ditherMode=image` for the original brightness field. This mode still uses a generated gradient. Photos stay in the browser. Download a PNG to share a photo design.",
       "Leave angles, radial offsets and `gradientSeed` out to let the seed vary them. Pin just the ones you want to keep. For a linear gradient try `gradientAngle` between 0 and 90.",
       "The renderer rounds each dimension up to a whole cell. A 1200×630 cover at `cellSize=12` becomes 1200×636. The limit is 24,000 cells, or 80,000 for a Bayer threshold pattern with at least 32 columns and a non-noise source. Increase `cellSize` first.",
     ],
@@ -46,7 +46,7 @@ export const editors = {
     tips: [
       "For parallel curves set `pathType=waves` and use `waves.count`. For independent paths use `wandering` or `flowField` and set `pathCount`. Increase `wandering.momentum` for smoother turns.",
       "Use `gradientType=pathAlong` to repeat the gradient along every stroke. Choose `horizontal` to color all paths by their position on the canvas instead.",
-      "Allow up to 8,000 points. For wandering and flow fields keep pathCount × (steps + 1) within this limit. At cover size use up to 18 waves. Host a browser export if you need paper or grain.",
+      "Allow up to 8,000 points. For wandering and flow fields keep pathCount × (steps + 1) within this limit. At cover size use up to 18 waves. Export a PNG from the editor if you need paper or grain.",
     ],
   },
   topo: {
@@ -63,7 +63,7 @@ export const editors = {
     tips: [
       "For a quieter background, lower `curveDistortion` and `highlightStrength`. For glassy ridges raise `depthIntensity`. Replace the palette with two to five `colorStops` to put a narrow band of light exactly where you want it.",
       "Seed zero starts at the editor’s initial frame. Other seeds choose different starting points. Keep the seed and advance `frameTime` in seconds for nearby frames. Pause in the editor before copying an image URL.",
-      "Use `pngUrl`. The API returns a still and sets `svgUrl` to null. Fine grain can differ from the browser’s WebGL export. Use the editor for MP4 or host a PNG to preserve the exact frame.",
+      "Use `pngUrl`. The API returns a still and sets `svgUrl` to null. Fine grain can differ from the browser’s WebGL export. Use the editor for MP4 or download a PNG to preserve the exact frame.",
     ],
   },
 } satisfies Record<ImageTool, Editor>

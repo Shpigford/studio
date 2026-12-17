@@ -15,7 +15,7 @@ const guides = {
   recipes: { title: "Image recipes", body: recipes },
   requests: { title: "Requests and responses", body: requests },
   agents: { title: "MCP and CLI", body: agents },
-  links: { title: "Editing and hosting", body: links },
+  links: { title: "Editing and sharing", body: links },
   errors: { title: "Errors and limits", body: errors },
 }
 export type Topic = keyof typeof guides | typeof toolNames[number]

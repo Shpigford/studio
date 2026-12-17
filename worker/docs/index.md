@@ -8,7 +8,7 @@ For a single cover, GET {{origin}}/v1/cut/42.json?palette=ocean&size=cover and r
 
 Use GET /v1/{style}/{seed}.{png|svg|json}. Presets flare, cut, orbit and tile take only palette and size. Editors also take named query parameters. Seed is 0–99999. Choose solar, ink, ocean, acid or four comma-separated RRGGBB values for palette. Choose cover, square or story for size. Serialize nested objects and arrays as URL-encoded JSON. Never put secrets in image URLs.
 
-For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":47,"palette":"acid","settings":{"patternType":"grid","grain":20},"preview":false}`. Use `structuredContent.pngUrl` for the image and `structuredContent.editUrl` for the editable draft. Choose PNG for print texture and Gradients. Only upload a static snapshot with permission.
+For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":47,"palette":"acid","settings":{"patternType":"grid","grain":20},"preview":false}`. Use `structuredContent.pngUrl` for the image and `structuredContent.editUrl` for the editable draft. Choose PNG for print texture and Gradients.
 
 ## Guides
 
@@ -17,7 +17,7 @@ For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":
 - [Image recipes]({{origin}}/docs/recipes.md) — Social preview, editable square poster, vector contours, phone background and halftone.
 - [Requests and responses]({{origin}}/docs/requests.md) — Color, dimensions, encoding and output fields.
 - [MCP and CLI]({{origin}}/docs/agents.md) — Connect to {{origin}}/mcp and call random_image. Put controls in settings. Use preview=false for links only. Omit style for four ideas.
-- [Editing and hosting]({{origin}}/docs/links.md) — Reuse packed settings or host a static PNG. Ask before uploading and keep deleteToken private.
+- [Editing and sharing]({{origin}}/docs/links.md) — Reuse packed settings or change the seed.
 - [Errors and limits]({{origin}}/docs/errors.md) — Correct a 400 before retrying. On 429 wait for Retry-After.
 
 ## API editors
@@ -28,7 +28,7 @@ For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":
 
 - [All editors]({{origin}}/) — Use an interactive canvas for any of the nine tools.
 - [ASCII]({{origin}}/ascii), [Lines]({{origin}}/lines) and [Marble]({{origin}}/marble) are browser-only. For a photo use [Dither]({{origin}}/dither) or ASCII in the browser.
-- For an exact browser export, ask before using Share → Host PNG. Anyone with the resulting link can see the image.
+- Download a PNG from the editor to preserve the exact pixels.
 
 ## Optional
 

@@ -20,8 +20,6 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
-      SNAPSHOTS: bindings.r2({ name: "random-design-snapshots" }),
-      UPLOADS: bindings.rateLimit({ namespace: "1002", simple: { limit: 10, period: 60 } }),
       RENDERS: bindings.rateLimit({ namespace: "1001", simple: { limit: 60, period: 60 } }),
     },
   },

@@ -19,6 +19,7 @@ const json = async path => (await get(path)).json()
 await checkSite(get, origin)
 
 const catalog = await json("/v1")
+assert.equal("snapshots" in catalog, false)
 assert.deepEqual(Object.keys(catalog.styles), ["flare", "cut", "orbit", "tile"])
 assert.equal(catalog.mcp, origin + "/mcp")
 assert.equal(catalog.docs, origin + "/docs")
@@ -92,6 +93,12 @@ assert.equal(advanced.settings.seed, 47)
 const s = new URL(advanced.editUrl).searchParams.get("s")
 assert.equal(new URL(advanced.pngUrl).searchParams.get("s"), s)
 const image = await bytes(advanced.pngUrl)
+if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname)) {
+  await get("/v1/snapshots", 405, { method: "POST", headers: { "Content-Type": "image/png" }, body: image })
+  const path = "/v1/snapshots/" + crypto.randomUUID() + ".png"
+  await get(path, 404)
+  await get(path, 405, { method: "DELETE" })
+}
 assert.deepEqual(image, await bytes("/v1/blocks/47.png?palette=acid&gridDivisions=9&patternType=grid&grain=15"))
 assert.equal((await json("/v1/blocks/48.json?s=" + s)).settings.seed, 48)
 await get("/v1/blocks.png?s=" + s + "&grain=20", 400)
@@ -158,23 +165,4 @@ try {
   console.log("CLI JSON, PNG, SVG and file protection passed")
 } finally {
   rmSync(dir, { recursive: true, force: true })
-}
-
-// Never create snapshots on a remote service as part of a smoke test.
-if (["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname)) {
-  const post = { method: "POST", headers: { "Content-Type": "image/png" }, body: image }
-  await get("/v1/snapshots", 403, { ...post, headers: { ...post.headers, Origin: "https://example.org" } })
-  await get("/v1/snapshots", 400, { ...post, body: image.subarray(0, 90) })
-  const { pngUrl, deleteToken } = await (await get("/v1/snapshots", 201, post)).json()
-  try {
-    assert.deepEqual(await bytes(pngUrl), image)
-    const head = await get(pngUrl, 200, { method: "HEAD" })
-    assert.equal(head.headers.get("cache-control"), "no-store")
-    assert.equal(head.headers.get("content-type"), "image/png")
-    await get(pngUrl, 403, { method: "DELETE", headers: { Authorization: "Bearer " + crypto.randomUUID() } })
-  } finally {
-    await get(pngUrl, 204, { method: "DELETE", headers: { Authorization: "Bearer " + deleteToken } })
-  }
-  await get(pngUrl, 404)
-  console.log("Local PNG upload, public read, protected deletion and revocation passed")
 }

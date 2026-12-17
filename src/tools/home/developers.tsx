@@ -211,7 +211,7 @@ export default function Developers({ origin = window.location.origin }: { origin
         <div><h2>API docs</h2><p><a href="/docs">Start with a working request <ArrowUpRight size={15} /></a></p></div>
         <div>
           <p>Give your agent the <a href="/llms.txt">quick guide</a> or the <a href="/llms-full.txt">full Markdown reference</a> with every editor control and example.</p>
-          <p><a href="/docs/recipes">Image recipes</a> · <a href="/docs/requests">Requests and responses</a> · <a href="/docs/agents">MCP and CLI</a> · <a href="/docs/links">Editing and hosting</a> · <a href="/docs/errors">Errors and limits</a></p>
+          <p><a href="/docs/recipes">Image recipes</a> · <a href="/docs/requests">Requests and responses</a> · <a href="/docs/agents">MCP and CLI</a> · <a href="/docs/links">Editing and sharing</a> · <a href="/docs/errors">Errors and limits</a></p>
         </div>
       </section>
       <section className="way">
@@ -231,8 +231,6 @@ export default function Developers({ origin = window.location.origin }: { origin
           <dd>{Object.keys(palettes).map(name => <code key={name}>{name}</code>)}<span>Or four hex colors, darkest first, like <a href={`/v1/${recipe.style}/${recipe.seed}.png?palette=101027,3333dd,ff7540,ffdfb0&size=${recipe.size}`}>101027,3333dd,ff7540,ffdfb0</a>.</span></dd>
           <dt>size</dt>
           <dd>{Object.entries(sizes).map(([name, [w, h]]) => <span key={name}><code>{name}</code> {w}×{h}</span>)}<span>Dither rounds dimensions up to whole cells.</span></dd>
-          <dt>hosting</dt>
-          <dd>Use Share → Host PNG in any editor to upload a static image. Anyone with its link can view it until you delete it from this browser.</dd>
         </dl>
       </section>
       <section className="way">

@@ -11,7 +11,7 @@ export default function About() {
         </p>
         <p className="text-[15px] leading-relaxed text-balance text-text-secondary">
           Saved designs stay in this browser. Sharing a recipe puts its settings in the link.
-          Choose Host PNG to publish a static image anyone with the URL can view.
+          Download a PNG to share the exact image.
         </p>
         <p className="text-[15px] leading-relaxed text-balance text-text-secondary">
           The <a className="underline" href="/docs">image API</a> supports Blocks, Dither,

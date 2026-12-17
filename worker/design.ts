@@ -90,9 +90,9 @@ export function resolveDesign(origin: string, tool: ImageTool, input: Input) {
     if (tool === "dither") varyDither(settings, seed, input.settings)
     else settings.seed = seed
   }
-  if (settings.sourceType === "image") throw new RangeError("Photos stay local. Use Host PNG for this image.")
+  if (settings.sourceType === "image") throw new RangeError("Photos stay local. Download the PNG to share it.")
   if (tool !== "blocks" && (settings.grainAmount || settings.textureAmount || settings.grain)) {
-    throw new RangeError("Use Host PNG to keep paper or grain.")
+    throw new RangeError("Download a PNG from the editor to keep paper or grain.")
   }
   if (tool === "gradients" && settings.isAnimating) throw new RangeError("Pause the gradient to copy a frame.")
   const state = schemas[tool].parse(settings)
@@ -106,7 +106,7 @@ export function resolveDesign(origin: string, tool: ImageTool, input: Input) {
     width = cols * state.cellSize
     height = rows * state.cellSize
   }
-  if (width * height > 4194304) throw new RangeError("Use a canvas up to 4 MP or Host PNG.")
+  if (width * height > 4194304) throw new RangeError("Use a canvas up to 4 MP or download a PNG from the editor.")
   if ("pathType" in state) {
     const points = state.pathType === "waves"
       ? state.waves.count * Math.ceil((width + 101) / 3)
