@@ -38,7 +38,6 @@ export async function images(url: URL, head: boolean) {
       tools: Object.fromEntries(toolNames.map(tool => [tool, origin + "/v1/" + tool])),
       controls: "GET a tool URL for its JSON Schema. Pass controls by name, encoding arrays and groups as JSON.",
       packed: "/v1/{tool}.png?s={editor settings} or /v1/{tool}/{seed}.png?s={editor settings} for a variation.",
-      snapshots: "POST an exported PNG to /v1/snapshots for a static public link. Keep the returned deletion token private.",
       styles, palettes, sizes, defaults, example: origin + imagePath(defaults, "ideas", "png"),
       docs: origin + "/docs", playground: origin + "/developers",
       agentGuide: origin + "/llms.txt", fullGuide: origin + "/llms-full.txt", mcp: origin + "/mcp", cli: origin + "/random-design.mjs",

@@ -28,7 +28,7 @@ Use `.png` to embed any image or `.svg` for vector editors. Use `.json` for `png
 | Palette | `solar` (default), `ocean`, `ink`, `acid` or four hex colors from dark to light like `101027,3333dd,ff7540,ffdfb0` |
 | Size | `cover` 1200×630 (default), `square` 1080×1080, `story` 1080×1920. Dither rounds up to whole cells. |
 
-Gradients accepts two to five `colorStops` with hex colors and positions from 0 to 100. Use a seed to choose a starting frame, then `frameTime` for elapsed seconds. Seed zero starts at the original editor frame. Pause an animation before copying its image URL. The Worker samples the glass surface on a grid, so fine detail and grain can differ slightly from the WebGL export. Use Host PNG for the exact pixels or record MP4 in the editor.
+Gradients accepts two to five `colorStops` with hex colors and positions from 0 to 100. Use a seed to choose a starting frame, then `frameTime` for elapsed seconds. Seed zero starts at the original editor frame. Pause an animation before copying its image URL. The Worker samples the glass surface on a grid, so fine detail and grain can differ slightly from the WebGL export. Download a PNG for the exact pixels or record MP4 in the editor.
 
 ### MCP and CLI
 
@@ -51,11 +51,9 @@ node random-design.mjs plotter --seed 47 --palette ocean --settings '{"patternTy
 
 **Share → Copy image URL** in the six supported editors produces a public URL containing the settings. `/v1/blocks.png?s=…` replays the drawing. `/v1/blocks/48.png?s=…` makes a variation. Use the same `s` in MCP or `--s` in the CLI. Packed settings include size and palette, and only accept an optional seed. Generating a recipe stores no image. Browser Canvas and Worker rasterization can differ slightly. Blocks print effects appear in PNG, while SVG contains the vector layer.
 
-**Share → Host PNG** works in all nine editors. Confirm to upload the exported frame, including any visible photo content. This preserves the pixels for ASCII, Lines, Marble, photo Dither, paper effects and designs outside the render budget. The original source file and editable settings stay local. The URL is public until deleted. Use **Share → Hosted PNGs** in the same browser and origin to revoke it. Clearing site data loses your deletion keys.
+Download a PNG from any editor for exact pixels, including photos, browser-only effects and designs outside the render budget. Host that file yourself if you need a public URL.
 
-For direct hosting, `POST /v1/snapshots` with `Content-Type: image/png` and a fixed-length body up to 16 MiB. The Worker validates an 8-bit RGB or RGBA noninterlaced PNG up to 4096×4096 and removes metadata. It returns `pngUrl` and a private `deleteToken`. Send `DELETE` to that URL with `Authorization: Bearer <deleteToken>` to revoke it. Snapshots use the `SNAPSHOTS` R2 binding and have no automatic expiry. Local Vite uses simulated storage.
-
-The Worker caps recipes at 4,194,304 output pixels and rejects excessive cells, points, strokes and contour segments. Generated images set browser and shared-cache lifetimes of one day and seven days respectively. Snapshots use `no-store`. Per-IP limits are 60 renders and 10 uploads per minute when the client IP is available. Snapshot reads and deletes are counted separately from renders.
+The Worker caps recipes at 4,194,304 output pixels and rejects excessive cells, points, strokes and contour segments. Generated images set browser and shared-cache lifetimes of one day and seven days respectively.The API and MCP share a limit of 60 requests per minute per client IP when available.
 
 ## Browser tools
 
@@ -125,7 +123,7 @@ npm run dev
 
 Visit [the gallery](http://localhost:5173) or [the developer playground](http://localhost:5173/developers). Both use the local Worker.
 
-This repository is public. Local development uses simulated storage and requires no Cloudflare credentials. Keep private values out of `public/`, `VITE_*` variables and shared URLs. Remove snapshot deletion tokens from examples and bug reports.
+This repository is public. Local development requires no Cloudflare credentials. Keep private values out of `public/`, `VITE_*` variables and shared URLs.
 
 ```bash
 npm test
@@ -143,16 +141,16 @@ The Cloudflare Vite plugin builds static assets and the Worker together. The Wor
 
 Cloudflare Workers Builds watches `master` in `Shpigford/studio`. Each push runs `npm test && npm run build` and then `npx cf deploy --prebuilt` if both pass. Branch previews are disabled. To check the deployment bundle locally, run `npm run build` followed by `npx cf deploy --prebuilt --dry-run`.
 
-Cloudflare serves the `random-design` Worker on `random.design`. A zone redirect sends HTTP and `www` requests to HTTPS on the apex, preserving the path and query. The `SNAPSHOTS` binding connects the Worker to the private `random-design-snapshots` R2 bucket.
+Cloudflare serves the `random-design` Worker on `random.design`. A zone redirect sends HTTP and `www` requests to HTTPS on the apex, preserving the path and query.
 
 The old `studio` Pages project has automatic builds disabled. Cloudflare redirects `studio.neato.fun` and `studio-4ty.pages.dev` to `random.design`, including the settings in shared URLs. Keep the old hostnames active for those redirects. Browser-local settings, saved designs and source images remain on their original origin.
 
-Run `npm run test:api -- https://random.design` to check the live site, API, MCP and CLI. The snapshot upload and deletion tests run only on localhost.
+Run `npm run test:api -- https://random.design` to check the live site, API, MCP and CLI.
 
 ### Project Structure
 
 ```
-worker/               # HTTP, MCP, editor schemas, rendering and snapshot storage
+worker/               # HTTP, MCP, editor schemas and rendering
 public/random-design.mjs  # Standalone CLI
 src/
 ├── images/           # Shared recipes, URLs and SVG rendering
