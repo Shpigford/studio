@@ -1,5 +1,6 @@
 import type { InferEnv } from "cf/config"
 import type config from "../cloudflare.config"
+import { recordExport } from "./usage"
 import { images, error } from "./api"
 
 export type Env = InferEnv<typeof config.worker>
@@ -7,6 +8,7 @@ export type Env = InferEnv<typeof config.worker>
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
+    if (url.pathname === "/events/export") return recordExport(request, url.origin)
     const isMcp = url.pathname === "/mcp"
     const read = request.method === "GET" || request.method === "HEAD"
     if (isMcp) {

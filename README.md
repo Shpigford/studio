@@ -147,6 +147,18 @@ The old `studio` Pages project has automatic builds disabled. Cloudflare redirec
 
 Run `npm run test:api -- https://random.design` to check the live site, API, MCP and CLI.
 
+### Usage
+
+Use Cloudflare Web Analytics for visits and pageviews on `random.design`. The zone injects the beacon automatically.
+
+In Workers Logs for `random-design`, filter by `event` and group counts by `style`, `format` or `source`.
+
+- `image_render` counts completed API renders (including CLI requests) and MCP preview renders. Cached responses that skip the Worker do not count.
+- `image_links` counts JSON results from the image API and MCP calls with previews disabled.
+- `export_started` counts browser downloads initiated after encoding a PNG, SVG or MP4. Reporting is best effort and cannot confirm a file was saved.
+
+The browser sends only the editor and format to `POST /events/export`. No artwork, filenames or draft settings are included.
+
 ### Project Structure
 
 ```

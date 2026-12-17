@@ -6,6 +6,7 @@ import { renderSheet, renderSvg } from "@/images/render"
 import { ideas } from "./api"
 import { controls, options, packedSettings, recipeOptions } from "./schema"
 import { reason, resolveDesign } from "./design"
+import { logUsage } from "./usage"
 import { png } from "./png"
 
 function base64(bytes: Uint8Array) {
@@ -57,6 +58,7 @@ export function mcp(request: Request, origin: string) {
         const drawing = generate(origin, input)
         const { result } = drawing
         const preview = input.preview === false ? null : await png(drawing)
+        logUsage("mcp", input.style ?? "ideas", preview ? "png" : "json")
         return {
           structuredContent: result,
           content: [
