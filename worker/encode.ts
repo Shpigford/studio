@@ -1,3 +1,7 @@
+import { deflateSync } from "node:zlib"
+
+export type RasterFormat = "png" | "webp"
+
 const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 
 const table = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -21,21 +25,41 @@ function chunk(tag: string, body: Uint8Array) {
   return bytes
 }
 
-// Opaque RGB. The PNG Sub filter keeps smooth color ramps compact.
-export async function encode(rgba: Uint8ClampedArray, width: number, height: number, sub = false) {
-  const raw = new Uint8Array((3 * width + 1) * height)
+// Consume the renderer's scratch buffer in place. Each RGB row with its
+// filter byte fits inside the original RGBA row. Read all three channels
+// before writing and set the filter last, since the first pixel overlaps it.
+export async function encode(
+  rgba: Uint8ClampedArray<ArrayBuffer>, width: number, height: number,
+  format: RasterFormat = "png", { sub = false, grain = false, flat = false } = {},
+) {
+  if (format === "webp") {
+    const { webp } = await import("./webp")
+    return webp(rgba, width, height, flat)
+  }
+  const raw = new Uint8Array(rgba.buffer, rgba.byteOffset, (3 * width + 1) * height)
   let j = 0, i = 0
   for (let y = 0; y < height; y++) {
-    raw[j++] = sub ? 1 : 0
+    const filter = j++
+    let red = 0, green = 0, blue = 0
     for (let x = 0; x < width; x++, i += 4) {
-      const delta = sub && x > 0
-      raw[j++] = rgba[i] - (delta ? rgba[i - 4] : 0)
-      raw[j++] = rgba[i + 1] - (delta ? rgba[i - 3] : 0)
-      raw[j++] = rgba[i + 2] - (delta ? rgba[i - 2] : 0)
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2]
+      raw[j++] = r - red
+      raw[j++] = g - green
+      raw[j++] = b - blue
+      if (sub) {
+        red = r
+        green = g
+        blue = b
+      }
     }
+    raw[filter] = sub ? 1 : 0
   }
-  const stream = new Response(raw).body!.pipeThrough(new CompressionStream("deflate"))
-  const payload = new Uint8Array(await new Response(stream).arrayBuffer())
+  return encodeRows(raw, width, height, grain)
+}
+
+export function encodeRows(raw: Uint8Array<ArrayBuffer>, width: number, height: number, grain = false) {
+  // Searching for long repeated sequences costs much more than it saves on noisy artwork.
+  const payload = deflateSync(raw, { level: grain ? 4 : 6 })
   const header = new Uint8Array(13)
   const view = new DataView(header.buffer)
   view.setUint32(0, width)

@@ -23,7 +23,7 @@ function urlTokens(source: string) {
     if (word === "GET") return "keyword"
     if (after.startsWith("=") || word.startsWith("{")) return "key"
     if (/^\d+$/.test(word)) return "number"
-    if (after.startsWith("/") || /^(png|svg|json)$/.test(word)) return "call"
+    if (after.startsWith("/") || /^(png|webp|svg|json)$/.test(word)) return "call"
     return "string"
   })
 }

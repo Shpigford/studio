@@ -16,6 +16,7 @@
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@jsquash/webp": "1.5.0",
     "@modelcontextprotocol/server": "^2.5.0",
     "@resvg/resvg-wasm": "2.6.2",
     "@tailwindcss/vite": "^4.2.1",

@@ -54,14 +54,7 @@ export function generateOrganicSvg(
   geometry: OrganicGeometry,
   settings: OrganicSettings,
 ): string {
-  const { paths, width, height } = geometry
-  const parsedStops = parseAndSortStops(settings)
-
-  const halfW = width / 2
-  const halfH = height / 2
-  const radialMaxDist = Math.sqrt(halfW * halfW + halfH * halfH)
-  const PI = Math.PI
-
+  const { width, height } = geometry
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n`
   svg += `  <rect width="100%" height="100%" fill="${settings.bgColor}"/>\n`
 
@@ -78,6 +71,26 @@ export function generateOrganicSvg(
 
   const groupAttrs = hasClip ? ` clip-path="url(#padding)"` : ''
   svg += `  <g stroke-linecap="round" stroke-linejoin="round"${groupAttrs}>\n`
+
+  forEachStroke(geometry, settings, (x1, y1, x2, y2, weight, r, g, b) => {
+    svg += `    <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgb(${r},${g},${b})" stroke-width="${weight}" stroke-linecap="round"/>\n`
+  })
+  svg += `  </g>\n`
+  svg += `</svg>`
+  return svg
+}
+
+export function forEachStroke(
+  { paths, width, height }: OrganicGeometry,
+  settings: OrganicSettings,
+  stroke: (x1: number, y1: number, x2: number, y2: number, weight: number, r: number, g: number, b: number) => void,
+) {
+  const parsedStops = parseAndSortStops(settings)
+
+  const halfW = width / 2
+  const halfH = height / 2
+  const radialMaxDist = Math.sqrt(halfW * halfW + halfH * halfH)
+  const PI = Math.PI
 
   const subdivisions = 4
   const invSub = 1 / subdivisions
@@ -150,12 +163,8 @@ export function generateOrganicSvg(
           strokeWidth = baseWeight
         }
 
-        svg += `    <line x1="${round2(sx1)}" y1="${round2(sy1)}" x2="${round2(sx2)}" y2="${round2(sy2)}" stroke="rgb(${r},${g},${b})" stroke-width="${round2(strokeWidth)}" stroke-linecap="round"/>\n`
+        stroke(round2(sx1), round2(sy1), round2(sx2), round2(sy2), round2(strokeWidth), r, g, b)
       }
     }
   }
-
-  svg += `  </g>\n`
-  svg += `</svg>`
-  return svg
 }

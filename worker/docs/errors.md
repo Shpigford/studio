@@ -18,7 +18,7 @@ Retry with a larger cell size and the same seed.
 
 | HTTP status | What to do |
 | --- | --- |
-| 400 | Read `error`. Remove unsupported controls or reduce complexity. Check spelling and case. Gradients and ideas accept PNG or JSON only. |
+| 400 | Read `error`. Remove unsupported controls or reduce complexity. Check spelling and case. Gradients and ideas accept PNG, WebP and JSON. |
 | 403 | Use the same origin for browser requests to MCP. |
 | 404 | Check the route, extension and seed. Presets need an integer seed in the path. |
 | 405 | Use GET or HEAD for images. |

@@ -28,7 +28,7 @@ export const styleNames = Object.keys(styles) as Style[]
 export const defaults: Recipe = { style: "flare", seed: 42, palette: "solar", size: "cover" }
 export const hexPalette = /^[0-9a-f]{6}(,[0-9a-f]{6}){3}$/i
 
-export function imagePath(options: Options, style: Style | "ideas", format: "svg" | "png" | "json") {
+export function imagePath(options: Options, style: Style | "ideas", format: "svg" | "png" | "webp" | "json") {
   return `/v1/${style}/${options.seed}.${format}?palette=${options.palette}&size=${options.size}`
 }
 
@@ -74,6 +74,7 @@ export function links(origin: string, recipe: Recipe) {
   return {
     recipe, tool, width, height,
     pngUrl: origin + imagePath(recipe, recipe.style, "png"),
+    webpUrl: origin + imagePath(recipe, recipe.style, "webp"),
     svgUrl: origin + imagePath(recipe, recipe.style, "svg"),
     editUrl: `${origin}/${tool}?draft=1&s=${settingsToBase64Url(settings)}`,
   }

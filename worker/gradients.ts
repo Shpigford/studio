@@ -1,7 +1,7 @@
 import { hexToRgb } from "@/lib/color"
 import { gradientTime } from "@/tools/gradients/config"
 import type { GradientsSettings } from "@/tools/gradients/types"
-import { encode } from "./encode"
+import { encode, type RasterFormat } from "./encode"
 
 // CPU version of the Gradients fragment shader. The 289 possible simplex
 // gradients and permutations are constant across frames and resolutions.
@@ -36,6 +36,7 @@ function noise(x: number, y: number) {
 }
 
 function fbm(x: number, y: number, octaves = 2) {
+  if (octaves === 2) return (noise(x, y) + noise(x * 1.8, y * 1.8) * .55) / 1.55
   let value = 0, weight = 1, total = 0
   for (let i = 0; i < octaves; i++) {
     value += noise(x, y) * weight
@@ -63,7 +64,7 @@ function smooth(t: number) {
   return t * t * (3 - 2 * t)
 }
 
-export function gradientPixels(s: GradientsSettings, width: number, height: number) {
+function gradientFields(s: GradientsSettings) {
   const time = gradientTime(s.seed, s.frameTime)
   const scale = s.noiseScale * .4
   const angle = s.flowAngle * 3.14159 / 180
@@ -80,6 +81,14 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
   const density = 100 * delta
   const n = Math.ceil(scale * slope * density) + 2
   const stride = n + delta
+  // Only the rotated canvas is visible inside its bounding square. Include
+  // one cell for interpolation plus the normal offsets used by lighting.
+  const center = scale * slope * density / 2
+  const limit = scale * density / 2 + (1 + delta) * slope
+  function outside(i: number, j: number) {
+    const x = i - center, y = j - center
+    return Math.abs(x * cos + y * sin) > limit || Math.abs(y * cos - x * sin) > limit
+  }
   const heights = new Float32Array(stride * stride)
   const tones = new Float32Array(n * n)
   const shades = new Float32Array(n * n)
@@ -87,6 +96,7 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
   for (let j = 0; j < stride; j++) {
     const y = start + j / density
     for (let i = 0; i < stride; i++) {
+      if (outside(i, j)) continue
       const x = start + i / density
       heights[j * stride + i] = wave(x, y, fold * .8, time * .015) * .5
         + fbm(x * .7 + time * .01, y * .7 + time * .01) * .3
@@ -99,6 +109,7 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
   for (let j = 0; j < n; j++) {
     const y = start + j / density
     for (let i = 0; i < n; i++) {
+      if (outside(i, j)) continue
       const x = start + i / density
       const index = j * stride + i, h = heights[index]
       const nx = (h - heights[index + delta]) * 2
@@ -123,16 +134,27 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
     }
   }
 
+  return { n, tones, shades, shine, time, cos, sin, density, scale, start }
+}
+
+export function gradientPixels(s: GradientsSettings, width: number, height: number) {
+  const { n, tones, shades, shine, time, cos, sin, density, scale, start } = gradientFields(s)
   // Interpolate the smooth fields, then resolve color stops and grain at the
   // requested pixel resolution so closely spaced stops retain their sharp edges.
   const stops = [...s.colorStops].sort((a, b) => a.position - b.position)
-    .map(stop => ({ ...hexToRgb(stop.color)!, t: stop.position / 100 }))
+    .map(stop => {
+      const { r, g, b } = hexToRgb(stop.color)!
+      return { r, g, b, t: stop.position / 100 }
+    })
   const grainScale = 1 / (s.grainSize * 3)
   const contrast = s.contrast / 100, saturation = s.saturation / 100
   const pixels = new Uint8ClampedArray(width * height * 4)
+  const grain = s.grainIntensity
+  const brightness = s.brightness / 100
   let out = 0
   for (let row = 0; row < height; row++) {
     const v = (row + .5) / height - .5
+    const grainY = ((row + .5) * grainScale + time * .3) * 78.233
     for (let col = 0; col < width; col++) {
       const u = (col + .5) / width - .5
       const x = ((u * cos - v * sin + .5) * scale - start) * density
@@ -142,10 +164,9 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
       const t = Math.min(1, Math.max(0, sample(tones, n, pos, dx, dy)))
       const shade = sample(shades, n, pos, dx, dy)
       let offset = sample(shine, n, pos, dx, dy)
-      if (s.grainIntensity) {
-        const hash = Math.sin(((col + .5) * grainScale + time * .3) * 12.9898
-          + ((row + .5) * grainScale + time * .3) * 78.233) * 43758.5453
-        offset += (hash - Math.floor(hash) - .5) * s.grainIntensity * .003
+      if (grain) {
+        const hash = Math.sin(((col + .5) * grainScale + time * .3) * 12.9898 + grainY) * 43758.5453
+        offset += (hash - Math.floor(hash) - .5) * grain * .003
       }
       let a = stops[0], b = a
       for (let k = 1; k < stops.length; k++) {
@@ -160,7 +181,7 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
       const g = a.g + (b.g - a.g) * mix
       const bChannel = a.b + (b.b - a.b) * mix
       const luma = r * .299 + g * .587 + bChannel * .114
-      const bias = 255 * ((offset - .5) * contrast + .5 + s.brightness / 100)
+      const bias = 255 * ((offset - .5) * contrast + .5 + brightness)
       pixels[out++] = (luma + (r - luma) * saturation) * shade * contrast + bias
       pixels[out++] = (luma + (g - luma) * saturation) * shade * contrast + bias
       pixels[out++] = (luma + (bChannel - luma) * saturation) * shade * contrast + bias
@@ -170,6 +191,6 @@ export function gradientPixels(s: GradientsSettings, width: number, height: numb
   return pixels
 }
 
-export function gradientPng(s: GradientsSettings, width: number, height: number) {
-  return encode(gradientPixels(s, width, height), width, height, true)
+export function gradientImage(s: GradientsSettings, width: number, height: number, format: RasterFormat) {
+  return encode(gradientPixels(s, width, height), width, height, format, { sub: true, grain: !!s.grainIntensity })
 }

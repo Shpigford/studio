@@ -76,10 +76,10 @@ export function selectTool(tool: ImageTool, current: Settings = {}) {
 }
 
 export function EditorControls({ selection: { tool, settings }, onChange }: {
-  selection: Selection; onChange: (selection: Selection) => void
+  selection: Selection; onChange: (selection: Selection, continuous: boolean) => void
 }) {
   function change(name: string, value: string | number) {
-    onChange(selectTool(tool, { ...settings, [name]: value }))
+    onChange(selectTool(tool, { ...settings, [name]: value }), typeof value === "number")
   }
 
   return (
@@ -111,7 +111,7 @@ export function requestPath(recipe: Recipe, selection: Selection | null, format:
 
 type Preview = { path: string; src?: string; editUrl?: string; error?: string }
 
-export function useEditorPreview(path: string | null): (Omit<Preview, "path"> & { pending: boolean }) | undefined {
+export function useEditorPreview(path: string | null, continuous: boolean): (Omit<Preview, "path"> & { pending: boolean }) | undefined {
   const [preview, setPreview] = useState<Preview>()
   useEffect(() => {
     if (!path) return
@@ -130,12 +130,12 @@ export function useEditorPreview(path: string | null): (Omit<Preview, "path"> & 
       } catch (e) {
         if (!controller.signal.aborted) setPreview({ path, error: e instanceof Error ? e.message : "Preview failed." })
       }
-    }, 220)
+    }, continuous ? 220 : 0)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [path])
+  }, [path, continuous])
   useEffect(() => {
     const src = preview?.src
     if (src) return () => URL.revokeObjectURL(src)

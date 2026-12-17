@@ -110,7 +110,7 @@
 .controls [aria-pressed=true] > :is(img, span) { outline: 2px solid #fff; outline-offset: 2px; }
 .controls .seg > * { grid-template-rows: auto auto; align-content: center; min-height: 50px; padding: 0 4px; text-transform: capitalize; }
 .controls > p { margin-top: -12px; }
-.actions { display: flex; align-items: center; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .actions .primary { margin-left: auto; }
 
 /* API page: one row for each way in */
@@ -177,8 +177,13 @@
   .way dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .way dd { margin-bottom: 14px; }
 }
+@media (max-width: 520px) {
+  .actions .ghost { flex: 1; justify-content: center; }
+  .actions .primary { width: 100%; justify-content: center; }
+}
 @media (max-width: 380px) {
   .choices { grid-template-columns: repeat(2, 1fr); }
+  .actions .ghost, .note .seg > * { padding-inline: 8px; }
   .seg > * { padding: 0 8px; }
 }
 

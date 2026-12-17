@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { images } from "./api"
 import { recordExport } from "./usage"
 
-vi.mock("./png", () => ({ png: vi.fn() }))
+vi.mock("./raster", () => ({ raster: vi.fn() }))
 afterEach(() => vi.restoreAllMocks())
 
 const origin = "https://example.test"
@@ -31,8 +31,10 @@ it("separates links and renders, excluding probes, invalid requests and settings
   await request("gradients/4.svg")
   await request("cut/4.json?palette=ink")
   await request("blocks/4.svg?grain=20")
+  await request("gradients/4.webp?grainIntensity=8")
   expect(log.mock.calls.map(([entry]) => entry)).toEqual([
     { event: "image_links", source: "api", style: "cut", format: "json" },
     { event: "image_render", source: "api", style: "blocks", format: "svg" },
+    { event: "image_render", source: "api", style: "gradients", format: "webp" },
   ])
 })

@@ -2,13 +2,16 @@ import { z } from "zod"
 import { settingsToBase64Url, settingsFromBase64Url } from "@/lib/url-settings"
 import { resolveCanvasSize } from "@/lib/canvas-size"
 import { seededRandom } from "@/lib/math"
-import { palettes, sizes } from "@/images/recipes"
+import { palettes, sizes, type Design } from "@/images/recipes"
 import { packedPath, type ImageTool } from "@/images/tools"
 import { renderDesign } from "@/images/render"
 import { DEFAULTS as blocks } from "@/tools/blocks/config"
 import { DEFAULTS as dither } from "@/tools/dither/config"
 import { DEFAULTS as gradients } from "@/tools/gradients/config"
-import { gradientPng } from "./gradients"
+import { drawDither } from "./dither"
+import { checkedGeometry } from "./raster"
+import type { RasterFormat } from "./encode"
+import { gradientImage } from "./gradients"
 import { DEFAULTS as organic } from "@/tools/organic/config"
 import { DEFAULTS as plotter } from "@/tools/plotter/config"
 import { DEFAULTS as topo } from "@/tools/topo/config"
@@ -119,18 +122,28 @@ export function resolveDesign(origin: string, tool: ImageTool, input: Input) {
     tool, width, height, settings: state,
     editUrl: `${origin}/${tool}?draft=1&s=${packed}`,
     pngUrl: origin + packedPath(tool, "png", packed),
+    webpUrl: origin + packedPath(tool, "webp", packed),
     svgUrl: tool === "gradients" ? null : origin + packedPath(tool, "svg", packed),
-    ...(effects ? { note: "PNG includes print effects. SVG contains the vector layer." } : {}),
+    ...(effects ? { note: "PNG and WebP include print effects. SVG contains the vector layer." } : {}),
   }
-  if ("flowAngle" in state) return { result, svg: null, png: () => gradientPng(state, width, height) }
-  // Enforce geometry limits before even returning links to an expensive drawing.
-  if ("contourLevels" in state) return { result, effects, svg: geometry.topo(state, width, height) }
-  if ("brushType" in state) return { result, effects, svg: geometry.plotter(state, width, height) }
-  if ("pathType" in state) return { result, effects, svg: () => geometry.organic(state, width, height) }
-  const svg = () => "cellSize" in state
-    ? renderDesign({ tool: "dither", settings: state, width, height })
-    : renderDesign({ tool: "blocks", settings: state, width, height })
-  return { result, effects, svg }
+  if ("flowAngle" in state) return { result, effects, svg: null, raster: (format: RasterFormat) => gradientImage(state, width, height, format) }
+  if ("contourLevels" in state || "brushType" in state) {
+    const draw = () => "contourLevels" in state
+      ? geometry.topo(state, width, height)
+      : geometry.plotter(state, width, height)
+    return { result, effects, ...checkedGeometry(result.pngUrl, draw) }
+  }
+  if ("pathType" in state) return { result, effects, ...geometry.organic(state, width, height) }
+  const drawing = "cellSize" in state
+    ? drawDesign({ tool: "dither", settings: state, width, height })
+    : drawDesign({ tool: "blocks", settings: state, width, height })
+  return { result, effects, ...drawing }
+}
+
+export function drawDesign(design: Design) {
+  const { tool, settings, width, height } = design
+  const svg = () => renderDesign(design)
+  return tool === "dither" ? { svg, ...drawDither(settings, width, height) } : { svg }
 }
 
 export function fieldValue(value: string): unknown {

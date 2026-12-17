@@ -6,12 +6,12 @@ import { design, imagePath, palettes, styleNames, type Recipe, type Style } from
 import { useRecipe } from "."
 
 // Render the exact same SVG locally so exploring seeds never uses API quota.
-export function usePreviews({ seed, palette, size }: Recipe) {
+export function usePreviews({ seed, palette, size }: Recipe, enabled = true) {
   return useMemo(() => Object.fromEntries(styleNames.map(style => {
-    if (import.meta.env.SSR) return [style, `/samples/${style}.svg`]
+    if (!enabled || import.meta.env.SSR) return [style, `/samples/${style}.svg`]
     const svg = renderSvg({ style, seed, palette, size })
     return [style, "data:image/svg+xml;base64," + btoa(svg)]
-  })) as Record<Style, string>, [seed, palette, size])
+  })) as Record<Style, string>, [seed, palette, size, enabled])
 }
 
 function pick<T>(items: T[]) {
@@ -41,20 +41,20 @@ export function Mark() {
   return <span className="mark"><img src={logo} alt="" /></span>
 }
 
-export function SeedField({ seed, onChange }: { seed: number; onChange: (seed: number) => void }) {
+export function SeedField({ seed, onChange }: { seed: number; onChange: (seed: number, typing: boolean) => void }) {
   const [text, setText] = useState(String(seed))
-  function change(value: string) {
+  function change(value: string, typing: boolean) {
     if (!/^\d{0,5}$/.test(value)) return
     setText(value)
-    if (value) onChange(Number(value))
+    if (value) onChange(Number(value), typing)
   }
   return (
     <div className="seed">
       <label>Seed
         <input type="text" inputMode="numeric" value={text}
-          onChange={e => change(e.target.value)} onBlur={() => setText(String(seed))} />
+          onChange={e => change(e.target.value, true)} onBlur={() => setText(String(seed))} />
       </label>
-      <button type="button" className="ghost" onClick={() => change(String(Math.floor(Math.random() * 100000)))}>
+      <button type="button" className="ghost" onClick={() => change(String(Math.floor(Math.random() * 100000)), false)}>
         <Shuffle size={15} /> Shuffle
       </button>
     </div>

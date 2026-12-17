@@ -10,7 +10,7 @@ import { CopyButton } from "./copy-button"
 import { useRecipe } from "."
 import { SeedField, usePreviews } from "./previews"
 
-const formats = ["png", "svg", "json"] as const
+const formats = ["png", "webp", "svg", "json"] as const
 
 // How to add the hosted MCP server in each app. `copy` is what the box under the steps holds.
 function setup(mcpUrl: string): Record<string, { steps: ReactNode[]; copy: string }> {
@@ -79,6 +79,7 @@ function Ways({ recipe, selection, origin }: { recipe: Recipe; selection: Select
   const settings = selection && JSON.stringify(selection.settings)
   const extra = settings ? ` --settings '${settings}'` : ""
   const path = requestPath(recipe, selection, format)
+  const output = format === "json" ? "" : ` --out ${style}-${seed}.${format}`
   return (
     <>
       <section className="way">
@@ -88,10 +89,10 @@ function Ways({ recipe, selection, origin }: { recipe: Recipe; selection: Select
           <div className="note">
             <div className="seg" role="group" aria-label="Response format">
               {formats.filter(name => !raster || name !== "svg").map(name => (
-                <button type="button" key={name} aria-pressed={format === name} onClick={() => setFormat(name)}>{name.toUpperCase()}</button>
+                <button type="button" key={name} aria-pressed={format === name} onClick={() => setFormat(name)}>{name === "webp" ? "WebP" : name.toUpperCase()}</button>
               ))}
             </div>
-            <p>JSON returns the image links and an editor link. <a href="/docs/requests">Request reference <ArrowUpRight size={15} /></a></p>
+            <p>{format === "webp" ? "WebP can shrink gradients and soften fine grain." : "JSON returns the image links and an editor link."} <a href="/docs/requests">Request reference <ArrowUpRight size={15} /></a></p>
           </div>
         </div>
       </section>
@@ -122,7 +123,7 @@ function Ways({ recipe, selection, origin }: { recipe: Recipe; selection: Select
       <section className="way">
         <div><h2>CLI</h2><p>One file. Needs Node 22 or newer.</p></div>
         <div>
-          <Snippet language="sh" text={`node random-design.mjs ${style} --seed ${seed} --palette ${palette} --size ${size}${extra}${cliOrigin} --out ${style}-${seed}.png`} />
+          <Snippet language="sh" text={`node random-design.mjs ${style} --seed ${seed} --palette ${palette} --size ${size}${extra}${cliOrigin}${output}`} />
           <p><a download href="/random-design.mjs">Download random-design.mjs <ArrowDown size={15} /></a> Run it in the same folder. Leave out <code>--out</code> to get JSON.</p>
         </div>
       </section>
@@ -131,13 +132,25 @@ function Ways({ recipe, selection, origin }: { recipe: Recipe; selection: Select
 }
 
 export default function Developers({ origin = window.location.origin }: { origin?: string }) {
-  const { recipe, update } = useRecipe()
-  const previews = usePreviews(recipe)
+  const { recipe, update: updateRecipe } = useRecipe()
   const [selection, setSelection] = useState<Selection | null>(null)
+  const [continuous, setContinuous] = useState(false)
+  const previews = usePreviews(recipe, !selection)
+
+  // Debounce slider drags and typing. Buttons and selects request a frame immediately.
+  function select(value: Selection | null, defer = false) {
+    setContinuous(defer)
+    setSelection(value)
+  }
+  function update(patch: Partial<Recipe>, defer = false) {
+    setContinuous(defer)
+    updateRecipe(patch)
+  }
+
   const preset = links(origin, recipe)
   const pngUrl = requestPath(recipe, selection, "png")
   const svgUrl = requestPath(recipe, selection, "svg")
-  const preview = useEditorPreview(selection ? pngUrl : null)
+  const preview = useEditorPreview(selection ? pngUrl : null, continuous)
   const tool = selection?.tool ?? preset.tool
   const editUrl = selection ? preview?.editUrl : preset.editUrl
   const src = selection ? preview?.src : previews[recipe.style]
@@ -146,10 +159,10 @@ export default function Developers({ origin = window.location.origin }: { origin
     <main className="dev" style={{ "--tint": palettes[recipe.palette as keyof typeof palettes][2] } as CSSProperties}>
       <h1>Seeded images for apps and agents.</h1>
       <div className="seg engines" role="group" aria-label="Image generator">
-        <button type="button" aria-pressed={!selection} onClick={() => setSelection(null)}>Presets</button>
+        <button type="button" aria-pressed={!selection} onClick={() => select(null)}>Presets</button>
         {toolNames.map(name => (
           <button type="button" key={name} aria-pressed={name === selection?.tool}
-            onClick={() => setSelection(selectTool(name))}>{name}</button>
+            onClick={() => select(selectTool(name))}>{name}</button>
         ))}
       </div>
       <div className="play">
@@ -158,7 +171,7 @@ export default function Developers({ origin = window.location.origin }: { origin
             : <p role="status">{preview?.error ?? "Rendering…"}</p>}
         </div>
         <div className="controls">
-          {selection ? <EditorControls selection={selection} onChange={setSelection} /> :
+          {selection ? <EditorControls selection={selection} onChange={select} /> :
           <fieldset>
             <legend>Style</legend>
             <div className="choices">
@@ -194,13 +207,14 @@ export default function Developers({ origin = window.location.origin }: { origin
               )})}
             </div>
           </fieldset>
-          <SeedField seed={recipe.seed} onChange={seed => update({ seed })} />
+          <SeedField seed={recipe.seed} onChange={(seed, typing) => update({ seed }, typing)} />
           {selection ? <p><a href={`/docs/${tool}#controls`}>All {editor} controls <ArrowUpRight size={15} /></a></p>
             : <p>Keep the seed to recolor a design. Shuffle for a new composition.</p>}
         </div>
         <div className="actions">
           {editUrl && <>
             <a className="ghost" href={pngUrl} download>PNG <ArrowDown size={16} /></a>
+            <a className="ghost" href={requestPath(recipe, selection, "webp")} download>WebP <ArrowDown size={16} /></a>
             {tool !== "gradients" && <a className="ghost" href={svgUrl} download>SVG <ArrowDown size={16} /></a>}
             <a className="primary" href={editUrl}>Edit in {editor} <ArrowUpRight size={17} /></a>
           </>}
@@ -226,7 +240,7 @@ export default function Developers({ origin = window.location.origin }: { origin
           <dt>s</dt>
           <dd>Use Share → Copy image URL in a supported editor. Add a seed before the extension for a variation. Packed settings already include colors and size.</dd>
           <dt>format</dt>
-          <dd>{formats.map(name => <code key={name}>{name}</code>)}<span>Gradients supports PNG and JSON. Blocks print effects appear in PNG. SVG keeps the vector shapes.</span></dd>
+          <dd>{formats.map(name => <code key={name}>{name}</code>)}<span>PNG is lossless. WebP can reduce download size for Gradients. Both include Blocks print effects. SVG is available for vector artwork.</span></dd>
           <dt>palette</dt>
           <dd>{Object.keys(palettes).map(name => <code key={name}>{name}</code>)}<span>Or four hex colors, darkest first, like <a href={`/v1/${recipe.style}/${recipe.seed}.png?palette=101027,3333dd,ff7540,ffdfb0&size=${recipe.size}`}>101027,3333dd,ff7540,ffdfb0</a>.</span></dd>
           <dt>size</dt>

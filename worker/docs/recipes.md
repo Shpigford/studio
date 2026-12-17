@@ -1,6 +1,6 @@
 # Image recipes for apps and agents
 
-Start with a working URL. Use PNG for an image, SVG for editable vector paths or JSON to get links you can give someone. These requests require no account or API key. The artwork contains no text, so add your headline in your app.
+Start with a working URL. Use PNG for lossless images, WebP for gradient previews, SVG for editable vector paths or JSON to get links you can give someone. These requests require no account or API key. The artwork contains no text, so add your headline in your app.
 
 ## Make a social preview
 

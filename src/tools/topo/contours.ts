@@ -61,7 +61,7 @@ export function extractContours({ elevationField, width, height, levels }: Terra
     }
   }
 
-  for (const segments of buckets) contours.push(...connectSegments(segments))
+  for (const segments of buckets) contours.push(...connectSegments(segments, height))
   return contours
 }
 
@@ -101,17 +101,18 @@ function getMarchingSquaresPoints(
   return segments
 }
 
-function connectSegments(segments: Segment[]): ContourPath[] {
+function connectSegments(segments: Segment[], height: number): ContourPath[] {
   if (segments.length === 0) return []
 
-  // Spatial hash for O(1) endpoint lookups instead of O(n) scanning
-  function pointKey(pt: Point): string {
-    return `${Math.round(pt.x * 2)},${Math.round(pt.y * 2)}`
+  // Pack the half-pixel coordinates without allocating strings per lookup.
+  const stride = Math.ceil(height * 2) + 1
+  function pointKey(pt: Point) {
+    return Math.round(pt.x * 2) * stride + Math.round(pt.y * 2)
   }
 
   // Build adjacency: map from point key → list of {segIndex, whichEnd}
-  const adj = new Map<string, { idx: number; end: 1 | 2 }[]>()
-  function addToAdj(key: string, idx: number, end: 1 | 2) {
+  const adj = new Map<number, { idx: number; end: 1 | 2 }[]>()
+  function addToAdj(key: number, idx: number, end: 1 | 2) {
     let list = adj.get(key)
     if (!list) { list = []; adj.set(key, list) }
     list.push({ idx, end })
@@ -121,12 +122,12 @@ function connectSegments(segments: Segment[]): ContourPath[] {
     addToAdj(pointKey(segments[i].p2), i, 2)
   }
 
-  const used = new Set<number>()
+  const used = new Uint8Array(segments.length)
   const paths: ContourPath[] = []
 
   for (let i = 0; i < segments.length; i++) {
-    if (used.has(i)) continue
-    used.add(i)
+    if (used[i]) continue
+    used[i] = 1
 
     const points: Point[] = [segments[i].p1, segments[i].p2]
     const level = segments[i].level
@@ -139,8 +140,8 @@ function connectSegments(segments: Segment[]): ContourPath[] {
       const candidates = adj.get(endKey)
       if (candidates) {
         for (const c of candidates) {
-          if (used.has(c.idx)) continue
-          used.add(c.idx)
+          if (used[c.idx]) continue
+          used[c.idx] = 1
           const seg = segments[c.idx]
           points.push(c.end === 1 ? seg.p2 : seg.p1)
           searching = true
@@ -157,8 +158,8 @@ function connectSegments(segments: Segment[]): ContourPath[] {
       const candidates = adj.get(startKey)
       if (candidates) {
         for (const c of candidates) {
-          if (used.has(c.idx)) continue
-          used.add(c.idx)
+          if (used[c.idx]) continue
+          used[c.idx] = 1
           const seg = segments[c.idx]
           points.unshift(c.end === 2 ? seg.p1 : seg.p2)
           searching = true

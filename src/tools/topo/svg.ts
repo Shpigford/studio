@@ -6,7 +6,7 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
-function getContourColorHex(level: number, s: TopoSettings): string {
+export function getContourColorHex(level: number, s: TopoSettings): string {
   switch (s.colorMode) {
     case 'elevation': {
       const col = lerpColor(s.lineColor || '#222222', s.bgColor, level * 0.7)
@@ -32,27 +32,23 @@ function catmullRomToSvgPath(points: Point[]): string {
     return `M${round2(points[0].x)},${round2(points[0].y)} L${round2(points[1].x)},${round2(points[1].y)}`
   }
 
-  // p5's splineVertex duplicates first and last points as control points
-  const pts = [points[0], ...points, points[points.length - 1]]
-
-  let d = `M${round2(pts[1].x)},${round2(pts[1].y)}`
-
-  for (let i = 0; i < pts.length - 3; i++) {
-    const p0 = pts[i]
-    const p1 = pts[i + 1]
-    const p2 = pts[i + 2]
-    const p3 = pts[i + 3]
-
-    // Catmull-Rom to cubic Bezier conversion
-    const cp1x = p1.x + (p2.x - p0.x) / 6
-    const cp1y = p1.y + (p2.y - p0.y) / 6
-    const cp2x = p2.x - (p3.x - p1.x) / 6
-    const cp2y = p2.y - (p3.y - p1.y) / 6
-
-    d += ` C${round2(cp1x)},${round2(cp1y)} ${round2(cp2x)},${round2(cp2y)} ${round2(p2.x)},${round2(p2.y)}`
-  }
-
+  let d = `M${round2(points[0].x)},${round2(points[0].y)}`
+  forEachCurve(points, (x1, y1, x2, y2, x, y) => {
+    d += ` C${x1},${y1} ${x2},${y2} ${x},${y}`
+  })
   return d
+}
+
+export function forEachCurve(points: Point[], curve: (x1: number, y1: number, x2: number, y2: number, x: number, y: number) => void) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const p1 = points[i], p2 = points[i + 1]
+    const p0 = points[i - 1] ?? p1, p3 = points[i + 2] ?? p2
+    curve(
+      round2(p1.x + (p2.x - p0.x) / 6), round2(p1.y + (p2.y - p0.y) / 6),
+      round2(p2.x - (p3.x - p1.x) / 6), round2(p2.y - (p3.y - p1.y) / 6),
+      round2(p2.x), round2(p2.y),
+    )
+  }
 }
 
 function pointsToSvgPath(points: Point[]): string {

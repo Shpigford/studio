@@ -18,7 +18,7 @@ export const editors = {
     tips: [
       "For a regular grid, increase `gridDivisions` and reduce `blockCount`. For irregular rectangles, use `patternType=mondrian` and raise `complexity`. Try `horizontal` for bands or `diagonal` for cut paper.",
       "A shared palette has four colors. Blocks repeats the darkest as its fifth fill and uses the lightest for the background. To set all five fills individually, pass `colors` as an array of five hex strings.",
-      "PNG includes grain, texture and halftone. SVG keeps the outlines and wobbly edges. Choose PNG if you want the print effects.",
+      "PNG and WebP include grain, texture and halftone. SVG keeps the outlines and wobbly edges.",
     ],
   },
   dither: {
@@ -58,12 +58,12 @@ export const editors = {
     ],
   },
   gradients: {
-    title: "Gradients", purpose: "Smooth backgrounds, folded glass and soft light. PNG and JSON only.", palette: "ocean",
+    title: "Gradients", purpose: "Smooth backgrounds, folded glass and soft light. Available as PNG, WebP and JSON.", palette: "ocean",
     settings: { flowAngle: 35, foldScale: 70, grainIntensity: 6, frameTime: 2.5 },
     tips: [
       "For a quieter background, lower `curveDistortion` and `highlightStrength`. For glassy ridges raise `depthIntensity`. Replace the palette with two to five `colorStops` to put a narrow band of light exactly where you want it.",
       "Seed zero starts at the editor’s initial frame. Other seeds choose different starting points. Keep the seed and advance `frameTime` in seconds for nearby frames. Pause in the editor before copying an image URL.",
-      "Use `pngUrl`. The API returns a still and sets `svgUrl` to null. Fine grain can differ from the browser’s WebGL export. Use the editor for MP4 or download a PNG to preserve the exact frame.",
+      "Use `webpUrl` for a compact preview or `pngUrl` to preserve grain. The API returns a still and sets `svgUrl` to null. Fine grain can differ from the browser’s WebGL export. Use the editor for MP4 or download a PNG to preserve the exact frame.",
     ],
   },
 } satisfies Record<ImageTool, Editor>
