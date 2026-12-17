@@ -10,7 +10,7 @@ export default defineConfig({
     entrypoint,
     compatibilityDate: "2026-12-16",
     assets: {
-      runWorkerFirst: ["/", "/v1", "/v1/*", "/mcp", "/docs", "/docs.md", "/docs/*", "/llms.txt", "/llms-full.txt"],
+      runWorkerFirst: ["/", "/v1", "/v1/*", "/mcp", "/events/export", "/docs", "/docs.md", "/docs/*", "/llms.txt", "/llms-full.txt"],
     },
     cache: { enabled: true },
     observability: {

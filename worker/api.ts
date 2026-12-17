@@ -3,6 +3,7 @@ import {
   defaults, imagePath, links, palettes, sizes, styleNames, styles, type Options,
 } from "@/images/recipes"
 import { renderSheet, renderSvg } from "@/images/render"
+import { logUsage } from "./usage"
 import { png, type Drawing } from "./png"
 import { isImageTool, toolNames } from "@/images/tools"
 import { controls, paletteNames, sizeNames, recipeOptions } from "./schema"
@@ -52,6 +53,11 @@ export async function images(url: URL, head: boolean) {
   if (!match) return error("Expected /v1/{style}/{0-99999}.{png|svg|json}", 404)
   const [, name, seed, format] = match
   const headers = new Headers({ ...cors, "Cache-Control": cache, "X-Content-Type-Options": "nosniff" })
+  function imageLinks(result: unknown) {
+    const response = Response.json(result, { headers })
+    if (!head) logUsage("api", name, "json")
+    return response
+  }
   if (isImageTool(name)) {
     try {
       if (url.search.length > 8192 || searchParams.size !== new Set(searchParams.keys()).size || searchParams.has("seed")) {
@@ -62,9 +68,9 @@ export async function images(url: URL, head: boolean) {
         ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, fieldValue(v)]))
         : undefined
       const job = resolveDesign(origin, name, { s, seed: seed === undefined ? undefined : Number(seed), size, palette, settings })
-      if (format === "json") return Response.json(job.result, { headers })
+      if (format === "json") return imageLinks(job.result)
       headers.set("Link", `<${job.result.editUrl}>; rel="edit"`)
-      return imageResponse(headers, format, head, job)
+      return imageResponse(headers, name, format, head, job)
     } catch (e) {
       return error(reason(e))
     }
@@ -83,16 +89,18 @@ export async function images(url: URL, head: boolean) {
   const input = parsed.data
   const recipe = style.success ? { ...input, style: style.data } : null
   if (format === "json") {
-    return Response.json(recipe ? links(origin, recipe) : ideas(origin, input), { headers })
+    return imageLinks(recipe ? links(origin, recipe) : ideas(origin, input))
   }
   if (recipe) headers.set("Link", `<${links(origin, recipe).editUrl}>; rel="edit"`)
-  return imageResponse(headers, format, head, { svg: () => recipe ? renderSvg(recipe) : renderSheet(input) })
+  return imageResponse(headers, name, format, head, { svg: () => recipe ? renderSvg(recipe) : renderSheet(input) })
 }
 
-async function imageResponse(headers: Headers, format: string, head: boolean, drawing: Drawing) {
+async function imageResponse(headers: Headers, name: string, format: string, head: boolean, drawing: Drawing) {
   if (format === "svg" && !drawing.svg) return error("Use PNG or JSON for gradients.")
   headers.set("Content-Type", format === "png" ? "image/png" : "image/svg+xml")
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox")
   if (head) return new Response(null, { headers })
-  return new Response(format === "svg" && drawing.svg ? drawing.svg() : await png(drawing), { headers })
+  const body = format === "svg" && drawing.svg ? drawing.svg() : await png(drawing)
+  logUsage("api", name, format)
+  return new Response(body, { headers })
 }

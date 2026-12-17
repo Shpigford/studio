@@ -10,7 +10,7 @@ import { ButtonRow } from "@/components/controls/button-row"
 import { Button } from "@/components/ui/button"
 import { useShortcutActions } from "@/hooks/use-shortcut-actions"
 import { Kbd } from "@/components/ui/kbd"
-import { exportPNG, generateFilename, createRecorder, type Recorder } from "@/lib/export"
+import { exportPNG, downloadExport, createRecorder, type Recorder } from "@/lib/export"
 import { CanvasSizeControl } from "@/components/controls/canvas-size-control"
 import type { CanvasPreset } from "@/lib/canvas-size"
 import { resolveCanvasSize } from "@/lib/canvas-size"
@@ -77,7 +77,7 @@ export default function Marble() {
 
   function download() {
     const canvas = canvasRef.current
-    if (canvas) exportPNG(canvas, generateFilename("marble", "png"))
+    if (canvas) exportPNG(canvas, "marble")
   }
 
   async function toggleRecording() {
@@ -86,12 +86,7 @@ export default function Marble() {
       if (recorder) {
         try {
           const blob = await recorder.stop()
-          const url = URL.createObjectURL(blob)
-          const a = document.createElement("a")
-          a.href = url
-          a.download = generateFilename("marble", "mp4")
-          a.click()
-          URL.revokeObjectURL(url)
+          downloadExport(blob, "marble", "mp4")
         } catch (e) {
           console.error("Recording stop error:", e)
         } finally {

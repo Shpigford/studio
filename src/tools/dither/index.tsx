@@ -10,7 +10,7 @@ import { ButtonRow } from "@/components/controls/button-row"
 import { Button } from "@/components/ui/button"
 import { useShortcutActions } from '@/hooks/use-shortcut-actions'
 import { Kbd } from '@/components/ui/kbd'
-import { exportPNG, exportSVG, generateFilename } from "@/lib/export"
+import { exportPNG, exportSVG } from "@/lib/export"
 import { getSourceImage, setSourceImage } from "@/lib/source-image"
 import { CanvasSizeControl } from "@/components/controls/canvas-size-control"
 import type { CanvasPreset } from "@/lib/canvas-size"
@@ -122,7 +122,7 @@ export default function Dither() {
   const handleExportPNG = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas || !canvas.width) return
-    exportPNG(canvas, generateFilename("dither", "png"))
+    exportPNG(canvas, "dither")
   }, [])
 
   const handleExportSVG = useCallback(() => {

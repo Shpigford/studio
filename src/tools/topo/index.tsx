@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type p5 from 'p5'
 import { useSettings } from '@/hooks/use-settings'
 import { useP5 } from '@/hooks/use-p5'
-import { exportPNG, exportSVG, generateFilename } from '@/lib/export'
+import { exportPNG, exportSVG } from '@/lib/export'
 import { CanvasArea } from '@/components/canvas-area'
 import { Sidebar } from '@/components/sidebar'
 import { Section } from '@/components/controls/section'
@@ -109,7 +109,7 @@ export default function Topo() {
   function handleExportPNG() {
     const canvas = (p5Ref.current as unknown as { canvas: HTMLCanvasElement })?.canvas
     if (canvas) {
-      exportPNG(canvas, generateFilename('topo', 'png'))
+      exportPNG(canvas, 'topo')
     }
   }
 

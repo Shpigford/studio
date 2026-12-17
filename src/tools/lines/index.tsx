@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback } from 'react'
 import { useSettings } from '@/hooks/use-settings'
 import { useP5 } from '@/hooks/use-p5'
-import { exportPNG, generateFilename, createRecorder, type Recorder } from '@/lib/export'
+import { exportPNG, downloadExport, createRecorder, type Recorder } from '@/lib/export'
 import { CanvasArea } from '@/components/canvas-area'
 import { Sidebar } from '@/components/sidebar'
 import { Section } from '@/components/controls/section'
@@ -211,7 +211,7 @@ export default function Lines() {
 
   function download() {
     const canvas = containerRef.current?.querySelector('canvas')
-    if (canvas) exportPNG(canvas, generateFilename('lines', 'png'))
+    if (canvas) exportPNG(canvas, 'lines')
   }
 
   async function toggleRecording() {
@@ -220,12 +220,7 @@ export default function Lines() {
       if (recorder) {
         try {
           const blob = await recorder.stop()
-          const url = URL.createObjectURL(blob)
-          const a = document.createElement('a')
-          a.href = url
-          a.download = generateFilename('lines', 'mp4')
-          a.click()
-          URL.revokeObjectURL(url)
+          downloadExport(blob, "lines", "mp4")
         } catch (e) {
           console.error("Recording stop error:", e)
         } finally {

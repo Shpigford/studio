@@ -1,24 +1,33 @@
+import type { Editor } from "@/tools/registry"
 import type { SvgJob } from "./svg-job"
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 
 /** Generate a filename like `topo-2026-03-15-a3f9b2.png`. */
-export function generateFilename(toolId: string, extension: string): string {
+function generateFilename(toolId: string, extension: string): string {
   const date = new Date().toISOString().slice(0, 10);
   const rand = Math.random().toString(36).slice(2, 8);
   return `${toolId}-${date}-${rand}.${extension}`;
 }
 
-/** Export canvas as PNG via anchor download. */
-export function exportPNG(canvas: HTMLCanvasElement, filename: string): void {
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, "image/png");
+export function downloadExport(blob: Blob, editor: Editor["id"], format: "png" | "svg" | "mp4") {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = generateFilename(editor, format)
+  a.click()
+  URL.revokeObjectURL(url)
+
+  // Never send the draft URL or block downloads on telemetry.
+  void fetch("/events/export", {
+    method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "origin",
+    headers: { "X-Editor": editor, "X-Format": format },
+  }).catch(() => {})
+}
+
+export function exportPNG(canvas: HTMLCanvasElement, editor: Editor["id"]) {
+  canvas.toBlob(blob => {
+    if (blob) downloadExport(blob, editor, "png")
+  }, "image/png")
 }
 
 // One worker per download. Termination also releases large temporary SVG strings.
@@ -42,15 +51,8 @@ async function svgBlob(job: SvgJob): Promise<Blob | null> {
 }
 
 export async function exportSVG(job: SvgJob) {
-  const filename = generateFilename(job.tool, "svg")
   const blob = await svgBlob(job)
-  if (!blob) return
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  if (blob) downloadExport(blob, job.tool, "svg")
 }
 
 interface RecorderOptions {

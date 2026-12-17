@@ -1,7 +1,7 @@
 import { useCallback, useRef, useEffect } from "react"
 import { useSettings } from "@/hooks/use-settings"
 import { useP5 } from "@/hooks/use-p5"
-import { exportPNG, generateFilename } from "@/lib/export"
+import { exportPNG } from "@/lib/export"
 import { CanvasArea } from "@/components/canvas-area"
 import { Sidebar } from "@/components/sidebar"
 import { Section } from "@/components/controls/section"
@@ -277,7 +277,7 @@ export default function Ascii() {
     const canvas = (p5Ref.current as unknown as { canvas: HTMLCanvasElement })
       ?.canvas
     if (!canvas) return
-    exportPNG(canvas, generateFilename("ascii", "png"))
+    exportPNG(canvas, "ascii")
   }, [p5Ref])
 
   function randomize() {
