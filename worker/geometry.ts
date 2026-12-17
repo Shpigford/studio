@@ -41,7 +41,7 @@ export function plotter(s: PlotterSettings, width: number, height: number) {
 
 export function topo(s: TopoSettings, width: number, height: number) {
   const p = drawing(s.seed, width, height)
-  const elevationField = generateElevationField(p, s)
+  const elevationField = generateElevationField(p, s, width, height)
   const raw = extractContours({ elevationField, levels: s.contourLevels, width, height }, 65000)
   p.randomSeed(s.seed)
   p.noiseSeed(s.seed)

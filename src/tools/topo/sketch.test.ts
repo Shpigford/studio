@@ -20,6 +20,7 @@ function mountSketch() {
   let samples = 0
   const p = {
     width: 400, height: 400, drawingContext: { stroke: noop },
+    resizeCanvas(w: number, h: number) { Object.assign(p, { width: w, height: h }) },
     background: noop, noiseDetail: noop, noiseSeed: noop, randomSeed: noop,
     colorMode: noop, noFill: noop, strokeCap: noop, strokeJoin: noop, strokeWeight: noop,
     noise(x: number) { samples++; return x },
@@ -53,6 +54,21 @@ it('keeps exact threshold ties in order and reuses elevation for level and style
   current.seed++
   p.draw()
   expect(samples()).toBe(2 * initial)
+})
+
+it('resamples terrain at equal scale on both axes when the canvas changes shape', () => {
+  const { p, current, geometry } = mountSketch()
+  // Contours of x + y should keep a slope of -1 in canvas pixels.
+  p.noise = (x: number, y = 0) => x + y
+  for (const [width, height] of [[1200, 630], [1080, 1920]]) {
+    current.customWidth = width
+    current.customHeight = height
+    p.draw()
+    const { points } = geometry.current!.contours[0]
+    const first = points[0]
+    const last = points[points.length - 1]
+    expect(first.x + first.y).toBeCloseTo(last.x + last.y)
+  }
 })
 
 it('coalesces terrain changes, ignores stale replies and resolves pending work on release', () => {
