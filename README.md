@@ -143,6 +143,8 @@ Cloudflare Workers Builds watches `master` in `Shpigford/studio`. Each push runs
 
 Cloudflare serves the `random-design` Worker on `random.design`. A zone redirect sends HTTP and `www` requests to HTTPS on the apex, preserving the path and query. The `SNAPSHOTS` binding connects the Worker to the private `random-design-snapshots` R2 bucket.
 
+The old `studio` Pages project has automatic builds disabled. Cloudflare redirects `studio.neato.fun` and `studio-4ty.pages.dev` to `random.design`, including the settings in shared URLs. Keep the old hostnames active for those redirects. Browser-local settings, saved designs and source images remain on their original origin.
+
 Run `npm run test:api -- https://random.design` to check the live site, API, MCP and CLI. The snapshot upload and deletion tests run only on localhost.
 
 ### Project Structure

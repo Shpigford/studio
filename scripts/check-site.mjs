@@ -1,8 +1,19 @@
 import assert from "node:assert/strict"
 
-// Check the first HTML response without running the client or fetching production URLs.
+// Check the first HTML response without running the client. Keep local previews offline.
 export async function checkSite(get, origin) {
   const site = "https://random.design"
+  if (origin === site) {
+    const shared = "/blocks?s=eyJzZWVkIjo0Mn0&draft=1"
+    for (const host of ["studio.neato.fun", "studio-4ty.pages.dev"]) {
+      for (const scheme of ["http", "https"]) {
+        const from = `${scheme}://${host}${shared}`
+        const response = await get(from, 301, { redirect: "manual" })
+        assert.equal(response.headers.get("location"), site + shared, from)
+      }
+    }
+    console.log("Legacy Studio links redirect directly to random.design with their settings")
+  }
   const robots = await get("/robots.txt")
   assert.match(robots.headers.get("content-type"), /^text\/plain/)
   assert.ok((await robots.text()).includes("Sitemap: " + site + "/sitemap.xml"))
