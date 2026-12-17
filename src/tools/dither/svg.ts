@@ -48,7 +48,8 @@ export function generateDitherSvg(
   const width = cols * cellSize
   const height = rows * cellSize
 
-  const header = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
+  const edges = settings.shape === "square" && settings.style === "threshold" ? ' shape-rendering="crispEdges"' : ''
+  const header = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${edges}>`
   if (settings.style === "threshold" &&
       settings.palette.length <= 16 && cols >= 32 && settings.pattern.startsWith("bayer")) {
     const tiles = tiledShapes(luminanceGrid, cols, rows, settings)

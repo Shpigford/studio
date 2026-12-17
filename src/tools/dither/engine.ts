@@ -1,3 +1,5 @@
+import { seededRandom } from "@/lib/math"
+import type { DitherSettings } from './types'
 import { hexToRgb } from "@/lib/color"
 
 // ============================================================
@@ -110,11 +112,16 @@ export function generateGradientGrid(
   cellSize: number,
   height: number,
   angle: number,
+  gradientSeed?: number,
 ): { grid: Float64Array[]; cols: number; rows: number } {
   const cols = Math.ceil(size / cellSize)
   const rows = Math.ceil((height || size) / cellSize)
   const angleRad = ((angle || 0) * Math.PI) / 180
 
+  // Keep the original centered radial gradient for unseeded browser designs.
+  const random = type === "radial" && gradientSeed !== undefined ? seededRandom(gradientSeed) : null
+  const centerX = random ? .25 + random() * .5 : .5
+  const centerY = random ? .25 + random() * .5 : .5
   const grid = new Array<Float64Array>(rows)
   for (let gy = 0; gy < rows; gy++) {
     grid[gy] = new Float64Array(cols)
@@ -132,8 +139,8 @@ export function generateGradientGrid(
           break
         }
         case "radial": {
-          const dx = nx - 0.5,
-            dy = ny - 0.5
+          const dx = nx - centerX,
+            dy = ny - centerY
           lum = Math.min(1, Math.sqrt(dx * dx + dy * dy) * 2)
           break
         }
@@ -143,7 +150,7 @@ export function generateGradientGrid(
           break
         }
         case "noise":
-          lum = pseudoNoise(gx, gy)
+          lum = pseudoNoise(gx + (gradientSeed ?? 0), gy)
           break
         default:
           lum = nx
@@ -158,6 +165,25 @@ export function generateGradientGrid(
 // ============================================================
 // Dithering core
 // ============================================================
+
+export function buildEngineSettings(s: DitherSettings): EngineSettings {
+  const totalWeight = s.colors.reduce((sum, c) => sum + c.weight, 0)
+  const percentages = s.colors.map((c) => (c.weight / totalWeight) * 100)
+  const palette = s.colors.map((c) => c.color)
+  return {
+    pattern: s.pattern,
+    mode: s.ditherMode,
+    style: s.ditherStyle,
+    shape: s.shapeType,
+    cellSize: s.cellSize,
+    angle: s.angle,
+    scale: s.scale,
+    offsetX: s.offsetX,
+    offsetY: s.offsetY,
+    palette,
+    percentages,
+  }
+}
 
 export type EngineSettings = {
   pattern: string

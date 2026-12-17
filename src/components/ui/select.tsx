@@ -13,7 +13,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex h-7 items-center justify-between gap-1 rounded-md border border-border-control bg-control-bg px-2 text-xs text-text-primary hover:border-border-hover focus:outline-none",
+      "flex h-7 cursor-pointer items-center justify-between gap-1 rounded-md border border-border-edge bg-control-bg px-2 text-sm text-text-primary hover:border-border-hover focus:outline-none focus-visible:border-white",
       className
     )}
     {...props}
@@ -25,7 +25,7 @@ const SelectTrigger = React.forwardRef<
         height="6"
         viewBox="0 0 10 6"
         fill="none"
-        className="shrink-0 text-text-tertiary"
+        className="shrink-0 text-text-secondary"
       >
         <path
           d="M1 1L5 5L9 1"
@@ -48,7 +48,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        "z-50 overflow-hidden rounded-md border border-border-control bg-control-bg text-text-primary",
+        "z-50 overflow-hidden rounded-md border border-border-edge bg-surface-elevated text-text-primary",
         position === "popper" &&
           "max-h-[var(--radix-select-content-available-height)]",
         className
@@ -77,7 +77,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "cursor-pointer select-none rounded-sm px-2 py-1.5 text-xs outline-none data-[highlighted]:bg-white/5",
+      "cursor-pointer select-none rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-white/10",
       className
     )}
     {...props}

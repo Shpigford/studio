@@ -6,18 +6,11 @@ import type { TopoSettings, Point, ContourPath, TopoGeometry } from './types'
 import { hexToRgb } from '@/lib/color'
 import { resolveCanvasSize } from '@/lib/canvas-size'
 
-import { extractContours, GRID_SIZE } from './contours'
+import { extractContours } from './contours'
 import { onDispose, previewing } from '@/lib/preview'
 
-export const PALETTES: Record<string, string[]> = {
-  mono: ['#000000', '#333333', '#666666', '#999999', '#cccccc'],
-  topo: ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51'],
-  ocean: ['#03045e', '#0077b6', '#00b4d8', '#90e0ef', '#caf0f8'],
-  earth: ['#606c38', '#283618', '#fefae0', '#dda15e', '#bc6c25'],
-  sunset: ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff'],
-  forest: ['#1b4332', '#2d6a4f', '#40916c', '#52b788', '#74c69d'],
-  heat: ['#03071e', '#370617', '#6a040f', '#d00000', '#dc2f02', '#e85d04', '#f48c06', '#faa307', '#ffba08'],
-}
+import { PALETTES } from './config'
+import { generateElevationField, applyTextureEffects } from './geometry'
 
 export function createTopoSketch(
   p: p5,
@@ -63,7 +56,7 @@ export function createTopoSketch(
     const fieldKey = `${s.seed}|${s.noiseScale}|${s.octaves}|${s.falloff}`
     if (fieldKey !== cachedFieldKey) {
       p.noiseSeed(s.seed)
-      generateElevationField()
+      elevationField = generateElevationField(p, s)
       cachedFieldKey = fieldKey
     }
     const terrainKey = terrainId(s, tw, th)
@@ -129,22 +122,6 @@ export function createTopoSketch(
     }
   }
 
-  function generateElevationField() {
-    const s = settingsRef.current
-    elevationField = []
-    const scale = s.noiseScale
-    p.noiseDetail(s.octaves, s.falloff)
-
-    for (let y = 0; y <= GRID_SIZE; y++) {
-      elevationField[y] = []
-      for (let x = 0; x <= GRID_SIZE; x++) {
-        const nx = x / GRID_SIZE
-        const ny = y / GRID_SIZE
-        elevationField[y][x] = p.noise(nx / scale * 0.1, ny / scale * 0.1)
-      }
-    }
-  }
-
   function renderContours() {
     const s = settingsRef.current
     p.noFill()
@@ -182,7 +159,7 @@ export function createTopoSketch(
     let points = contour.points
 
     if (s.wobble > 0 || s.roughness > 0) {
-      points = applyTextureEffects(points, contour.level, s)
+      points = applyTextureEffects(p, points, contour.level, s)
     }
 
     drawPath(points, s.smoothing >= 10 && points.length > 2)
@@ -219,33 +196,6 @@ export function createTopoSketch(
         return p.color(rgb.r, rgb.g, rgb.b, alpha)
       }
     }
-  }
-
-  function applyTextureEffects(points: Point[], seed: number, s: TopoSettings): Point[] {
-    const result: Point[] = []
-    const wobbleAmt = s.wobble * 0.5
-    const roughAmt = s.roughness * 0.3
-
-    for (let i = 0; i < points.length; i++) {
-      let { x, y } = points[i]
-
-      if (wobbleAmt > 0) {
-        const wobbleScale = 0.03
-        const wx = p.noise(i * wobbleScale + seed * 100, 0) * wobbleAmt - wobbleAmt / 2
-        const wy = p.noise(i * wobbleScale + seed * 100, 100) * wobbleAmt - wobbleAmt / 2
-        x += wx
-        y += wy
-      }
-
-      if (roughAmt > 0) {
-        x += p.random(-roughAmt, roughAmt)
-        y += p.random(-roughAmt, roughAmt)
-      }
-
-      result.push({ x, y })
-    }
-
-    return result
   }
 
   function drawPath(points: Point[], smooth: boolean) {

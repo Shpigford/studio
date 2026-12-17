@@ -21,7 +21,7 @@ export function SelectControl({
 }: SelectControlProps) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-xs text-text-secondary">{label}</span>
+      <span className="text-sm text-text-secondary select-none">{label}</span>
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger className="w-[150px]">
           <SelectValue />

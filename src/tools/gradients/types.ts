@@ -5,6 +5,8 @@ export type GradientsSettings = {
   customWidth: number
   customHeight: number
   colorStops: ColorStop[]
+  seed: number
+  frameTime: number
   flowAngle: number
   noiseScale: number
   noiseIntensity: number

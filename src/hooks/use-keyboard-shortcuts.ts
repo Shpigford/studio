@@ -22,9 +22,9 @@ export function useKeyboardShortcuts() {
       // Suppress other shortcuts when typing in inputs
       if (isInput) return
 
-      // Tool switching: 1-8
+      // Tool switching: 1-9
       const num = parseInt(e.key)
-      if (num >= 1 && num <= 8 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (num >= 1 && num <= 9 && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const tool = tools[num - 1]
         if (tool) {
           localStorage.setItem('studio:last-tool', tool.id)

@@ -14,13 +14,13 @@ interface ColorControlProps {
 export function ColorControl({ label, value, onChange }: ColorControlProps) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-xs text-text-secondary">{label}</span>
+      <span className="text-sm text-text-secondary select-none">{label}</span>
       <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label={`Pick ${label} color`}
-            className="h-7 w-7 shrink-0 cursor-pointer rounded-md border border-border-control"
+            className="h-7 w-7 shrink-0 cursor-pointer rounded-md border border-border-edge"
             style={{ backgroundColor: value }}
           />
         </PopoverTrigger>

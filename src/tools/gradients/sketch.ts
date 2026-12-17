@@ -3,6 +3,7 @@ import type p5 from 'p5'
 import type { RefObject, MutableRefObject } from 'react'
 import type { GradientsSettings } from './types'
 import type { Recorder } from '@/lib/export'
+import { gradientTime } from './config'
 import { hexToRgb } from '@/lib/color'
 import { resolveCanvasSize } from '@/lib/canvas-size'
 
@@ -244,9 +245,9 @@ export function createGradientsSketch(
   p: p5,
   settingsRef: RefObject<GradientsSettings>,
   recorderRef: MutableRefObject<Recorder | null>,
+  frameTime: MutableRefObject<number>,
 ) {
   let gradientShader: p5.Shader
-  let animationTime = 0
   let wasAnimating = false
   let cachedCanvasW = 0
   let cachedCanvasH = 0
@@ -279,7 +280,7 @@ export function createGradientsSketch(
     const s = settingsRef.current
 
     shader.setUniform('resolution', [cachedCanvasW, cachedCanvasH])
-    shader.setUniform('time', animationTime)
+    shader.setUniform('time', gradientTime(s.seed, frameTime.current))
 
     recomputeColorStops(s.colorStops)
     for (let i = 0; i < 5; i++) {
@@ -337,7 +338,9 @@ export function createGradientsSketch(
     }
 
     if (s.isAnimating) {
-      animationTime += p.deltaTime * 0.001 * (s.animationSpeed / 50)
+      frameTime.current += p.deltaTime * 0.001 * (s.animationSpeed / 50)
+    } else {
+      frameTime.current = s.frameTime
     }
 
     // Resize canvas if preset changed

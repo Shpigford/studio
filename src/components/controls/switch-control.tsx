@@ -15,7 +15,7 @@ export function SwitchControl({
   const id = useId()
   return (
     <div className="flex items-center justify-between">
-      <label htmlFor={id} className="text-xs text-text-secondary">{label}</label>
+      <label htmlFor={id} className="text-sm text-text-secondary select-none">{label}</label>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   )

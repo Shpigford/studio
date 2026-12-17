@@ -15,6 +15,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { resolveCanvasSize } from '@/lib/canvas-size'
+import { DEFAULTS } from './config'
 import { createGradientsSketch } from './sketch'
 import type { GradientsSettings } from './types'
 import type { ColorStop } from '@/types/tools'
@@ -40,46 +41,18 @@ const PALETTES: string[][] = [
   ['#0D0221', '#0F084B', '#26408B', '#A6CFD5', '#C2E7D9'], // Neon Night
 ]
 
-const DEFAULTS: GradientsSettings = {
-  canvasPreset: 'square',
-  customWidth: 2048,
-  customHeight: 2048,
-  colorStops: [
-    { color: '#FF6B35', position: 0 },
-    { color: '#F7C59F', position: 25 },
-    { color: '#E891B9', position: 50 },
-    { color: '#2E4057', position: 75 },
-    { color: '#1A1A2E', position: 100 },
-  ],
-  flowAngle: 45,
-  noiseScale: 2.0,
-  noiseIntensity: 55,
-  curveDistortion: 70,
-  noiseOctaves: 2,
-  depthIntensity: 60,
-  highlightStrength: 50,
-  shadowStrength: 55,
-  foldScale: 60,
-  grainIntensity: 8,
-  grainSize: 1.0,
-  brightness: 0,
-  contrast: 100,
-  saturation: 100,
-  isAnimating: false,
-  animationSpeed: 30,
-}
-
 const MAX_RECORDING_DIM = 1080
 
 export default function Gradients() {
   const containerRef = useRef<HTMLDivElement>(null)
   const recorderRef = useRef<Recorder | null>(null)
   const [settings, update, reset] = useSettings<GradientsSettings>('gradients', DEFAULTS)
+  const frameTime = useRef(settings.frameTime)
   const [isRecording, setIsRecording] = useState(false)
 
   const sketchFn = useCallback(
     (p: Parameters<typeof createGradientsSketch>[0], settingsRef: Parameters<typeof createGradientsSketch>[1]) => {
-      createGradientsSketch(p, settingsRef, recorderRef)
+      createGradientsSketch(p, settingsRef, recorderRef, frameTime)
     },
     [],
   )
@@ -223,6 +196,14 @@ export default function Gradients() {
 
         <Section title="Flow">
           <SliderControl
+            label="Seed"
+            value={settings.seed}
+            min={0}
+            max={99999}
+            step={1}
+            onChange={(seed) => update({ seed })}
+          />
+          <SliderControl
             label="Angle"
             value={settings.flowAngle}
             min={0}
@@ -351,7 +332,7 @@ export default function Gradients() {
           <SwitchControl
             label="Animate"
             checked={settings.isAnimating}
-            onChange={(v) => update({ isAnimating: v })}
+            onChange={(v) => update({ isAnimating: v, frameTime: frameTime.current })}
           />
           <SliderControl
             label="Speed"

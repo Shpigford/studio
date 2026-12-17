@@ -17,6 +17,7 @@ import type { CanvasPreset } from "@/lib/canvas-size"
 import { resolveCanvasSize } from "@/lib/canvas-size"
 import type { DitherSettings } from "./types"
 import {
+  buildEngineSettings,
   generateGradientGrid,
   processImageToGrid,
   readImagePixels,
@@ -37,31 +38,12 @@ export default function Dither() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState<ImageData | null>(null)
-  const { sourceType, gradientType, canvasPreset, customWidth, customHeight, cellSize, gradientAngle } = settings
+  const { sourceType, gradientType, canvasPreset, customWidth, customHeight, cellSize, gradientAngle, gradientSeed } = settings
   const source = useMemo(() => {
     if (sourceType === "image") return image && processImageToGrid(image, cellSize)
     const [w, h] = resolveCanvasSize(canvasPreset, customWidth, customHeight)
-    return generateGradientGrid(gradientType, w, cellSize, h, gradientAngle)
-  }, [sourceType, image, cellSize, canvasPreset, customWidth, customHeight, gradientType, gradientAngle])
-
-  const buildEngineSettings = useCallback((s: DitherSettings) => {
-    const totalWeight = s.colors.reduce((sum, c) => sum + c.weight, 0)
-    const percentages = s.colors.map((c) => (c.weight / totalWeight) * 100)
-    const palette = s.colors.map((c) => c.color)
-    return {
-      pattern: s.pattern,
-      mode: s.ditherMode,
-      style: s.ditherStyle,
-      shape: s.shapeType,
-      cellSize: s.cellSize,
-      angle: s.angle,
-      scale: s.scale,
-      offsetX: s.offsetX,
-      offsetY: s.offsetY,
-      palette,
-      percentages,
-    }
-  }, [])
+    return generateGradientGrid(gradientType, w, cellSize, h, gradientAngle, gradientSeed)
+  }, [sourceType, image, cellSize, canvasPreset, customWidth, customHeight, gradientType, gradientAngle, gradientSeed])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -78,7 +60,7 @@ export default function Dither() {
     if (canvas.height !== height) canvas.height = height
     const ctx = canvas.getContext("2d")!
     renderDither(ctx, grid, cols, rows, buildEngineSettings(settings))
-  }, [source, settings, cellSize, buildEngineSettings])
+  }, [source, settings, cellSize])
 
   // Image upload handler
   const loadImageFromDataUrl = useCallback(
@@ -110,7 +92,7 @@ export default function Dither() {
     if (!mountedRef.current) {
       mountedRef.current = true
       const src = getSourceImage('dither')
-      if (src) loadImageFromDataUrl(src)
+      if (src && sourceType === 'image') loadImageFromDataUrl(src)
     }
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
@@ -147,7 +129,7 @@ export default function Dither() {
     if (!source) return
     const engineSettings = buildEngineSettings(settings)
     exportSVG({ tool: 'dither', args: [source.grid, source.cols, source.rows, engineSettings] })
-  }, [source, settings, buildEngineSettings])
+  }, [source, settings])
 
   const randomizeColors = useCallback(() => {
     update({ colors: createRandomPalette() })

@@ -1,21 +1,40 @@
-import { useState, useEffect, type ComponentType } from "react"
-import { Routes, Route, Navigate } from "react-router-dom"
+import { lazy, useState, useEffect, useLayoutEffect, type ComponentType } from "react"
+import { createPortal } from "react-dom"
+import { Routes, Route, Navigate, useLocation } from "react-router-dom"
 import { AppShell } from "@/components/app-shell"
-import { tools, pages } from "@/tools/registry"
+import { tools, type Editor } from "@/tools/registry"
+import About from "@/tools/about"
+import { PageHead } from "@/site/head"
 
-import Home from "@/tools/home"
-import type { ToolDefinition } from "@/types/tools"
+import { Docs } from "@/tools/home/docs"
+import { Site, Home } from "@/tools/home"
+import { ToolLoading } from "@/components/tool-loading"
+
+const loaders = {
+  ascii: () => import("@/tools/ascii"),
+  blocks: () => import("@/tools/blocks"),
+  dither: () => import("@/tools/dither"),
+  gradients: () => import("@/tools/gradients"),
+  marble: () => import("@/tools/marble"),
+  lines: () => import("@/tools/lines"),
+  organic: () => import("@/tools/organic"),
+  plotter: () => import("@/tools/plotter"),
+  topo: () => import("@/tools/topo"),
+}
+
+const Developers = lazy(() => import("@/tools/home/developers"))
+const Teaser = lazy(() => import("@/tools/home/previews"))
 
 // Mount on import completion without waiting for Suspense's fallback throttle.
 const loaded = new Map<string, ComponentType>()
 
-function ToolRoute({ tool }: { tool: ToolDefinition }) {
+function ToolRoute({ tool }: { tool: Editor }) {
   const [Component, setComponent] = useState(() => loaded.get(tool.id))
   const [error, setError] = useState<unknown>()
   useEffect(() => {
     if (Component) return
     let active = true
-    tool.load().then(({ default: View }) => {
+    loaders[tool.id]().then(({ default: View }) => {
       loaded.set(tool.id, View)
       if (active) setComponent(() => View)
     }, (reason) => {
@@ -28,26 +47,23 @@ function ToolRoute({ tool }: { tool: ToolDefinition }) {
   return Component ? <Component /> : <ToolLoading />
 }
 
-function ToolLoading() {
-  return (
-    <>
-      <div className="hidden w-sidebar shrink-0 flex-col border-r border-border-control bg-sidebar md:flex" />
-      <div className="flex flex-1 items-center justify-center bg-canvas">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-text-muted border-t-transparent" />
-          <span className="text-xs text-text-muted">Loading</span>
-        </div>
-      </div>
-    </>
-  )
-}
-
 export default function App() {
-  return (
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    // The router owns metadata after the first client render.
+    document.head.querySelectorAll("[data-initial]").forEach(node => node.remove())
+  }, [])
+  return <>
+    {createPortal(<PageHead path={pathname} />, document.head)}
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route element={<Site />}>
+        <Route path="/" element={<Home sample={<Teaser />} />} />
+        <Route path="/docs/*" element={<Docs />} />
+        <Route path="/developers" element={<Developers />} />
+      </Route>
       <Route element={<AppShell />}>
-        {[...tools, ...pages].map((tool) => (
+        <Route path="/about" element={<About />} />
+        {tools.map((tool) => (
           <Route
             key={tool.id}
             path={tool.id}
@@ -57,5 +73,5 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
-  )
+  </>
 }
