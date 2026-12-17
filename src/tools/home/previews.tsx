@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { Shuffle } from "lucide-react"
-import { renderSvg } from "@/images/render"
-import { imagePath, palettes, styleNames, type Recipe, type Style } from "@/images/recipes"
+import { renderDesign, renderSvg } from "@/images/render"
+import { design, imagePath, palettes, styleNames, type Recipe, type Style } from "@/images/recipes"
 import { useRecipe } from "."
 
 // Render the exact same SVG locally so exploring seeds never uses API quota.
@@ -14,14 +14,28 @@ export function usePreviews({ seed, palette, size }: Recipe) {
   })) as Record<Style, string>, [seed, palette, size])
 }
 
-// Logo artwork: a new Blocks design on every page load. It skips the darkest palette color so the shape stays whole on black.
-// The CSS zooms in so the color fields stay bold at logo size.
-const logoSeed = Math.floor(Math.random() * 100000)
-const [, ...logoColors] = Object.values(palettes)[logoSeed % 4].map(color => color.slice(1))
-// Each block gets an outline in its own color, which hides the hairline seams between blocks.
-const logo = import.meta.env.SSR ? "" : "data:image/svg+xml;base64," + btoa(renderSvg({
-  style: logoSeed % 2 ? "cut" : "tile", seed: logoSeed, palette: [logoColors[0], ...logoColors].join(","), size: "square",
-}).replace(/fill="(#\w+)" stroke="none"/g, 'fill="$1" stroke="$1" stroke-width="4"'))
+function pick<T>(items: T[]) {
+  return items[Math.floor(Math.random() * items.length)]
+}
+
+function renderMark() {
+  // Skip the darkest color so the silhouette stays visible on black.
+  const [, ...colors] = pick(Object.values(palettes)).map(color => color.slice(1))
+  const artwork = design({
+    style: pick(styleNames), seed: Math.floor(Math.random() * 100000),
+    palette: [colors[0], ...colors].join(","), size: "square",
+  })
+  if (artwork.tool === "dither") {
+    // Keep pixels and dots several screen pixels wide even in the 25px header.
+    artwork.settings.cellSize = pick([72, 90, 108])
+    return renderDesign(artwork)
+  }
+  // Matching outlines hide hairline seams between blocks.
+  return renderDesign(artwork).replace(/fill="(#\w+)" stroke="none"/g, 'fill="$1" stroke="$1" stroke-width="4"')
+}
+
+// One design per page load, shared across routes.
+const logo = import.meta.env.SSR ? "" : "data:image/svg+xml;base64," + btoa(renderMark())
 
 export function Mark() {
   return <span className="mark"><img src={logo} alt="" /></span>
