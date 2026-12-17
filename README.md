@@ -19,7 +19,9 @@ Fetch `/v1` for the catalog. Choose an editor for direct control or start with a
 | Topo | `/v1/topo/47.png?contourLevels=24&colorMode=palette&ramp=earth` |
 | Gradients | `/v1/gradients/42.png?palette=ocean&flowAngle=45&noiseScale=2&grainIntensity=8` |
 
-Use `.png` to embed any image or `.svg` for vector editors. Use `.json` for `pngUrl`, `svgUrl`, `editUrl` and actual dimensions. Gradients is raster-only and returns `svgUrl: null`. Editor requests also return the fully resolved `settings`. The draft link leaves previously saved settings alone until the first edit. For arrays and nested groups, pass URL-encoded JSON in the named parameter. For example, `waves=%7B%22count%22%3A6%7D` changes only the wave count. Encode a color’s `#` as `%23`.
+Use `.png` for lossless pixels, `.webp` for smaller gradient previews or `.svg` for vector editors. WebP can soften grain and fine detail. All generation routes accept WebP, including packed settings and the ideas sheet. For example, try `/v1/gradients/42.webp?size=story`.
+
+Use `.json` for `pngUrl`, `webpUrl`, `svgUrl`, `editUrl` and actual dimensions. Gradients is raster-only and returns `svgUrl: null`. Editor requests also return the fully resolved `settings`. The draft link leaves previously saved settings alone until the first edit. For arrays and nested groups, pass URL-encoded JSON in the named parameter. For example, `waves=%7B%22count%22%3A6%7D` changes only the wave count. Encode a color’s `#` as `%23`.
 
 | Input | Values |
 |---|---|
@@ -49,11 +51,11 @@ node random-design.mjs plotter --seed 47 --palette ocean --settings '{"patternTy
 
 ### Editable URLs and static PNGs
 
-**Share → Copy image URL** in the six supported editors produces a public URL containing the settings. `/v1/blocks.png?s=…` replays the drawing. `/v1/blocks/48.png?s=…` makes a variation. Use the same `s` in MCP or `--s` in the CLI. Packed settings include size and palette, and only accept an optional seed. Generating a recipe stores no image. Browser Canvas and Worker rasterization can differ slightly. Blocks print effects appear in PNG, while SVG contains the vector layer.
+**Share → Copy image URL** in the six supported editors produces a public URL containing the settings. `/v1/blocks.png?s=…` replays the drawing. `/v1/blocks/48.png?s=…` makes a variation. Use the same `s` in MCP or `--s` in the CLI. Packed settings include size and palette, and only accept an optional seed. Recipe images are cached temporarily. PNG and SVG share the layout, but edge smoothing can differ slightly between renderers. Blocks print effects appear in PNG and WebP, while SVG contains the vector layer.
 
 Download a PNG from any editor for exact pixels, including photos, browser-only effects and designs outside the render budget. Host that file yourself if you need a public URL.
 
-The Worker caps recipes at 4,194,304 output pixels and rejects excessive cells, points, strokes and contour segments. Generated images set browser and shared-cache lifetimes of one day and seven days respectively.The API and MCP share a limit of 60 requests per minute per client IP when available.
+The Worker caps recipes at 4,194,304 output pixels and rejects excessive cells, points, strokes and contour segments. Generated images set browser and shared-cache lifetimes of one day and seven days respectively. The API and MCP share a limit of 60 requests per minute per client IP when available.
 
 ## Browser tools
 

@@ -54,8 +54,10 @@ assert.equal(await (await get("/docs/plotter.md", 200, { method: "HEAD" })).text
 console.log("Server-rendered docs, Markdown links and agent guide passed")
 assert.equal(await (await get(catalog.cli)).text(), readFileSync("public/random-design.mjs", "utf8"))
 const ideas = await json("/v1/ideas/42.json")
+assert.equal(ideas.webpUrl, ideas.previewUrl.replace(".png?", ".webp?"))
 assert.deepEqual(ideas.images.map(image => image.recipe.style), Object.keys(catalog.styles))
-for (const { pngUrl, svgUrl, editUrl, width, height } of ideas.images) {
+for (const { pngUrl, webpUrl, svgUrl, editUrl, width, height } of ideas.images) {
+  assert.equal(webpUrl, pngUrl.replace(".png?", ".webp?"))
   assert.equal(new URL(editUrl).origin, origin)
   assert.match(editUrl, /\/(blocks|dither)\?draft=1&s=.+/)
   const png = await bytes(pngUrl)
@@ -159,10 +161,16 @@ try {
     cli("cut", "--seed", "0", "--size", "story", "--palette", recipe.palette, "--out", out)
     assert.deepEqual(readFileSync(out), ext === "png" ? singlePng : await bytes(single.svgUrl))
   }
+  const webp = join(dir, "gradient.webp")
+  cli("gradients", "--seed", "42", "--palette", "ocean", "--settings", JSON.stringify(gradient.settings), "--out", webp)
+  const output = readFileSync(webp)
+  assert.equal(output.toString("ascii", 8, 16), "WEBPVP8 ")
+  assert.equal(output.readUInt32LE(4), output.length - 8)
+  assert.deepEqual([output.readUInt16LE(26), output.readUInt16LE(28)], [glass.width, glass.height])
   assert.throws(() => cli("cut", "-o", join(dir, "cut.png")), /EEXIST/)
   assert.throws(() => cli("cut", "--seed", "-1"))
-  assert.throws(() => cli("ideas", "-o", join(dir, "ideas.svg")), /Use PNG or JSON/)
-  console.log("CLI JSON, PNG, SVG and file protection passed")
+  assert.throws(() => cli("ideas", "-o", join(dir, "ideas.svg")), /Use PNG, WebP or JSON/)
+  console.log("CLI JSON, PNG, WebP, SVG and file protection passed")
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

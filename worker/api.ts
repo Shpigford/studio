@@ -1,13 +1,13 @@
 import { z } from "zod"
 import {
-  defaults, imagePath, links, palettes, sizes, styleNames, styles, type Options,
+  defaults, design, imagePath, links, palettes, sizes, styleNames, styles, type Options, type Style,
 } from "@/images/recipes"
-import { renderSheet, renderSvg } from "@/images/render"
 import { logUsage } from "./usage"
-import { png, type Drawing } from "./png"
+import { raster, sheet, type Drawing } from "./raster"
+import type { RasterFormat } from "./encode"
 import { isImageTool, toolNames } from "@/images/tools"
 import { controls, paletteNames, sizeNames, recipeOptions } from "./schema"
-import { resolveDesign, fieldValue, reason } from "./design"
+import { drawDesign, resolveDesign, fieldValue, reason } from "./design"
 
 const styleName = z.enum(styleNames)
 const cache = "public, max-age=86400, s-maxage=604800"
@@ -19,23 +19,29 @@ export function error(message: string, status = 400) {
   })
 }
 
-export function ideas(origin: string, input: Options) {
-  return {
+export function preset(origin: string, input: Options, style?: Style) {
+  if (style) {
+    const recipe = { ...input, style }
+    return { result: links(origin, recipe), ...drawDesign(design(recipe)) }
+  }
+  const result = {
     previewUrl: origin + imagePath(input, "ideas", "png"),
+    webpUrl: origin + imagePath(input, "ideas", "webp"),
     order: "Top left, top right, bottom left, bottom right",
     images: styleNames.map(style => links(origin, { ...input, style })),
   }
+  return { result, svg: null, raster: (format: RasterFormat) => sheet(input, format) }
 }
 
 export async function images(url: URL, head: boolean) {
   const { origin, pathname, searchParams } = url
   if (pathname === "/v1" || pathname === "/v1/") {
     return Response.json({
-      usage: "/v1/{style}/{seed}.{png|svg|json}?palette=solar&size=cover",
+      usage: "/v1/{style}/{seed}.{png|webp|svg|json}?palette=solar&size=cover",
       seed: "Integer from 0 to 99999. Change it for a variation.",
       palette: recipeOptions.shape.palette.description,
-      formats: "PNG returns the image. SVG is available for vector editors. Gradients supports PNG and JSON. JSON includes image URLs and an editable draft.",
-      preview: "Use ideas with PNG for a 2×2 sheet or JSON for its links.",
+      formats: "PNG is lossless. WebP can reduce gradient size with some loss of fine detail. SVG is available for vector editors. JSON includes image URLs and an editable draft.",
+      preview: "Use ideas with PNG or WebP for a 2×2 sheet or JSON for its links.",
       tools: Object.fromEntries(toolNames.map(tool => [tool, origin + "/v1/" + tool])),
       controls: "GET a tool URL for its JSON Schema. Pass controls by name, encoding arrays and groups as JSON.",
       packed: "/v1/{tool}.png?s={editor settings} or /v1/{tool}/{seed}.png?s={editor settings} for a variation.",
@@ -49,8 +55,8 @@ export async function images(url: URL, head: boolean) {
   if (isImageTool(tool) && pathname === "/v1/" + tool) {
     return Response.json(z.toJSONSchema(controls[tool]), { headers: cors })
   }
-  const match = /^\/v1\/([a-z]+)(?:\/(0|[1-9]\d{0,4}))?\.(svg|png|json)$/.exec(pathname)
-  if (!match) return error("Expected /v1/{style}/{0-99999}.{png|svg|json}", 404)
+  const match = /^\/v1\/([a-z]+)(?:\/(0|[1-9]\d{0,4}))?\.(svg|png|webp|json)$/.exec(pathname)
+  if (!match) return error("Expected /v1/{style}/{0-99999}.{png|webp|svg|json}", 404)
   const [, name, seed, format] = match
   const headers = new Headers({ ...cors, "Cache-Control": cache, "X-Content-Type-Options": "nosniff" })
   function imageLinks(result: unknown) {
@@ -78,7 +84,7 @@ export async function images(url: URL, head: boolean) {
   if (seed === undefined) return error("A shortcut needs a seed.", 404)
   const style = styleName.safeParse(name)
   if (!style.success && name !== "ideas") return error("Choose ideas or " + [...styleNames, ...toolNames].join(", "))
-  if (!style.success && format === "svg") return error("Use PNG or JSON for ideas")
+  if (!style.success && format === "svg") return error("Use PNG, WebP or JSON for ideas")
   const query = Object.fromEntries(searchParams)
   if (Object.keys(query).length !== searchParams.size || "seed" in query) {
     return error("Only palette and size are allowed, once each")
@@ -86,21 +92,20 @@ export async function images(url: URL, head: boolean) {
   const parsed = recipeOptions.safeParse({ ...query, seed: Number(seed) })
   if (!parsed.success) return error(`Use size=${sizeNames.join("|")} and palette=${paletteNames.join("|")} or four comma-separated hex colors without #`)
 
-  const input = parsed.data
-  const recipe = style.success ? { ...input, style: style.data } : null
-  if (format === "json") {
-    return imageLinks(recipe ? links(origin, recipe) : ideas(origin, input))
-  }
-  if (recipe) headers.set("Link", `<${links(origin, recipe).editUrl}>; rel="edit"`)
-  return imageResponse(headers, name, format, head, { svg: () => recipe ? renderSvg(recipe) : renderSheet(input) })
+  const job = preset(origin, parsed.data, style.data)
+  if (format === "json") return imageLinks(job.result)
+  if ("editUrl" in job.result) headers.set("Link", `<${job.result.editUrl}>; rel="edit"`)
+  return imageResponse(headers, name, format, head, job)
 }
 
 async function imageResponse(headers: Headers, name: string, format: string, head: boolean, drawing: Drawing) {
-  if (format === "svg" && !drawing.svg) return error("Use PNG or JSON for gradients.")
-  headers.set("Content-Type", format === "png" ? "image/png" : "image/svg+xml")
+  if (format === "svg" && !drawing.svg) return error("Use PNG, WebP or JSON for gradients.")
+  headers.set("Content-Type", format === "svg" ? "image/svg+xml" : "image/" + format)
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox")
   if (head) return new Response(null, { headers })
-  const body = format === "svg" && drawing.svg ? drawing.svg() : await png(drawing)
+  const body = format === "svg" && drawing.svg
+    ? drawing.svg()
+    : await raster(drawing, format === "webp" ? "webp" : "png")
   logUsage("api", name, format)
   return new Response(body, { headers })
 }

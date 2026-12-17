@@ -30,7 +30,7 @@ Download [random-design.mjs]({{origin}}/random-design.mjs). Run it with Node 22 
 {{cli}}
 ```
 
-Omit `--out` to print JSON. Use `--out drawing.svg` for a vector or `--out drawing.png` for a raster file. Existing files are never overwritten. Use `--origin` for a local or alternate server. It defaults to https://random.design.
+Omit `--out` to print JSON. Use `--out drawing.svg` for a vector or `--out drawing.png` for a lossless image. Use `--out drawing.webp` for a WebP file. Existing files are never overwritten. Use `--origin` for a local or alternate server. It defaults to https://random.design.
 
 ```sh
 node random-design.mjs ideas --seed 42 --origin {{origin}}

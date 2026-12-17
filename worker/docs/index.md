@@ -6,9 +6,9 @@ Choose a design by pattern, colors and seed. Add text or logos in your own layou
 
 For a single cover, GET {{origin}}/v1/cut/42.json?palette=ocean&size=cover and return pngUrl plus editUrl. For image bytes use .png directly. If the user wants options, GET {{origin}}/v1/ideas/42.json and show previewUrl. Pick one of images[] in reading order. Keep the seed to recolor or change it for a variation.
 
-Use GET /v1/{style}/{seed}.{png|svg|json}. Presets flare, cut, orbit and tile take only palette and size. Editors also take named query parameters. Seed is 0–99999. Choose solar, ink, ocean, acid or four comma-separated RRGGBB values for palette. Choose cover, square or story for size. Serialize nested objects and arrays as URL-encoded JSON. Never put secrets in image URLs.
+Use GET /v1/{style}/{seed}.{png|webp|svg|json}. Presets flare, cut, orbit and tile take only palette and size. Editors also take named query parameters. Seed is 0–99999. Choose solar, ink, ocean, acid or four comma-separated RRGGBB values for palette. Choose cover, square or story for size. Serialize nested objects and arrays as URL-encoded JSON. Never put secrets in image URLs.
 
-For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":47,"palette":"acid","settings":{"patternType":"grid","grain":20},"preview":false}`. Use `structuredContent.pngUrl` for the image and `structuredContent.editUrl` for the editable draft. Choose PNG for print texture and Gradients.
+For a custom image over MCP, call `random_image` with `{"style":"blocks","seed":47,"palette":"acid","settings":{"patternType":"grid","grain":20},"preview":false}`. Use `structuredContent.pngUrl` for the image and `structuredContent.editUrl` for the editable draft. Use `webpUrl` for compact gradient previews and `pngUrl` to preserve fine grain.
 
 ## Guides
 

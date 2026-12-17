@@ -1,13 +1,12 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server"
 import { z } from "zod"
-import { links, styleNames, styles } from "@/images/recipes"
+import { styleNames, styles } from "@/images/recipes"
 import { isImageTool, toolNames } from "@/images/tools"
-import { renderSheet, renderSvg } from "@/images/render"
-import { ideas } from "./api"
+import { preset } from "./api"
 import { controls, options, packedSettings, recipeOptions } from "./schema"
 import { reason, resolveDesign } from "./design"
 import { logUsage } from "./usage"
-import { png } from "./png"
+import { raster } from "./raster"
 
 function base64(bytes: Uint8Array) {
   let data = ""
@@ -35,19 +34,14 @@ function generate(origin: string, { style, settings, s, seed, size, palette }: z
   if (style && isImageTool(style)) return resolveDesign(origin, style, { settings, s, seed, size, palette })
   if (settings || s) throw new RangeError("Choose an editor style to use settings.")
   const input = recipeOptions.parse({ seed, size, palette })
-  const recipe = style ? { ...input, style } : null
-  return {
-    result: recipe ? links(origin, recipe) : ideas(origin, input),
-    svg: () => recipe ? renderSvg(recipe) : renderSheet(input),
-    effects: undefined,
-  }
+  return preset(origin, input, style)
 }
 
 export function mcp(request: Request, origin: string) {
   const handler = createMcpHandler(() => {
     const server = new McpServer({ name: "random-design", version: "1.0.0" })
     server.registerTool("random_image", {
-      description: "Create public PNG, editor and optional SVG links. Use gradients for flowing glass, lighting and grain (PNG only). Use blocks for geometric art, dither for patterned gradients, " +
+      description: "Create public PNG, WebP, editor and optional SVG links. Use gradients for flowing glass, lighting and grain. Use blocks for geometric art, dither for patterned gradients, " +
         "plotter for pen strokes, organic for flowing paths or topo for contours. Put editor controls in settings. Set preview=false for links only. Use pngUrl for the image and editUrl for its draft. " +
         "Omit style to compare the four shortcuts. " +
         styleNames.map(name => `${name} — ${styles[name]}`).join(". "),
@@ -57,7 +51,7 @@ export function mcp(request: Request, origin: string) {
       try {
         const drawing = generate(origin, input)
         const { result } = drawing
-        const preview = input.preview === false ? null : await png(drawing)
+        const preview = input.preview === false ? null : await raster(drawing)
         logUsage("mcp", input.style ?? "ideas", preview ? "png" : "json")
         return {
           structuredContent: result,
