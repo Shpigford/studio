@@ -2,16 +2,18 @@ import type { DrawingMath } from '@/lib/drawing-math'
 import type { TopoSettings, Point } from './types'
 import { GRID_SIZE } from './contours'
 
-export function generateElevationField(p: DrawingMath, s: TopoSettings) {
+export function generateElevationField(p: DrawingMath, s: TopoSettings, width: number, height: number) {
   const elevationField: number[][] = []
+  // Match the canvas aspect ratio while keeping the sampled terrain area constant.
+  const aspectScale = Math.sqrt(width / height)
   const scale = s.noiseScale
   p.noiseDetail(s.octaves, s.falloff)
 
   for (let y = 0; y <= GRID_SIZE; y++) {
     elevationField[y] = []
     for (let x = 0; x <= GRID_SIZE; x++) {
-      const nx = x / GRID_SIZE
-      const ny = y / GRID_SIZE
+      const nx = x / GRID_SIZE * aspectScale
+      const ny = y / GRID_SIZE / aspectScale
       elevationField[y][x] = p.noise(nx / scale * 0.1, ny / scale * 0.1)
     }
   }

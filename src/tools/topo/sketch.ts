@@ -53,10 +53,10 @@ export function createTopoSketch(
   p.draw = () => {
     const s = settingsRef.current
     const [tw, th] = resolveCanvasSize(s.canvasPreset, s.customWidth, s.customHeight)
-    const fieldKey = `${s.seed}|${s.noiseScale}|${s.octaves}|${s.falloff}`
+    const fieldKey = `${s.seed}|${s.noiseScale}|${s.octaves}|${s.falloff}|${tw / th}`
     if (fieldKey !== cachedFieldKey) {
       p.noiseSeed(s.seed)
-      elevationField = generateElevationField(p, s)
+      elevationField = generateElevationField(p, s, tw, th)
       cachedFieldKey = fieldKey
     }
     const terrainKey = terrainId(s, tw, th)
