@@ -1,0 +1,27 @@
+import type { BlocksSettings } from './types'
+
+export const DEFAULTS: BlocksSettings = {
+  seed: 4242,
+  bgColor: '#f5f5f0',
+  patternType: 'mondrian',
+  blockCount: 6,
+  complexity: 4,
+  lineWeight: 0,
+  rotation: 0,
+  palette: 'mondrian',
+  colors: ['#c92a2a', '#1862a8', '#f4d03f', '#ffffff', '#ffffff'],
+  lineColor: '#000000',
+  canvasPreset: 'square',
+  customWidth: 2048,
+  customHeight: 2048,
+  asymmetry: 50,
+  colorDensity: 40,
+  gridDivisions: 4,
+  texture: 60,
+  grain: 30,
+  halftone: 0,
+  halftoneSize: 4,
+  halftoneMisalign: 30,
+  halftoneAngle: 15,
+  edgeWobble: 40,
+}

@@ -18,28 +18,7 @@ import { CanvasSizeControl } from '@/components/controls/canvas-size-control'
 import type { CanvasPreset } from '@/lib/canvas-size'
 import { createTopoSketch } from './sketch'
 import type { TopoSettings, TopoGeometry } from './types'
-
-const DEFAULTS: TopoSettings = {
-  seed: 12345,
-  contourLevels: 20,
-  noiseScale: 0.008,
-  octaves: 4,
-  falloff: 0.5,
-  strokeWeight: 1.5,
-  wobble: 0,
-  roughness: 0,
-  smoothing: 50,
-  bgColor: '#ffffff',
-  colorMode: 'single',
-  lineColor: '#222222',
-  palette: 'mono',
-  opacity: 100,
-  grain: 0,
-  margin: 20,
-  canvasPreset: 'square',
-  customWidth: 2048,
-  customHeight: 2048,
-}
+import { DEFAULTS } from './config'
 
 function hslToHex(h: number, s: number, l: number): string {
   s /= 100

@@ -1,5 +1,5 @@
 import type { BlocksSettings, BlocksGeometry, RectBlock } from './types'
-import { pickColor } from './sketch'
+import { pickColor } from './layout'
 import { seededRandom } from '@/lib/math'
 
 function round2(n: number): number {

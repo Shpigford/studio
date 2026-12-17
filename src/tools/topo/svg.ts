@@ -1,6 +1,6 @@
 import type { TopoSettings, TopoGeometry, Point } from './types'
 import { lerpColor } from '@/lib/color'
-import { PALETTES } from './sketch'
+import { PALETTES } from './config'
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100

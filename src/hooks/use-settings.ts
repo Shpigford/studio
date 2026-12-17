@@ -28,6 +28,9 @@ export function useSettings<T extends Record<string, unknown>>(
       const decoded = settingsFromBase64Url(encoded);
       if (decoded) {
         const merged = { ...defaults, ...(decoded as Partial<T>) };
+        // Recipe links open a draft. Leave the URL and existing settings intact
+        // through StrictMode remounts and reloads until the first edit.
+        if (urlParams.get("draft") === "1") return merged;
         localStorage.setItem(storageKey, JSON.stringify(merged));
         window.history.replaceState({}, "", window.location.pathname);
         return merged;
@@ -126,6 +129,7 @@ export function useSettings<T extends Record<string, unknown>>(
       if (detail?.key !== storageKey) return
       try {
         clearPendingWrite()
+        clearDraftUrl()
         const raw = localStorage.getItem(storageKey)
         if (raw) {
           const next = { ...defaults, ...JSON.parse(raw) }
@@ -140,8 +144,15 @@ export function useSettings<T extends Record<string, unknown>>(
     return () => window.removeEventListener('studio:settings-loaded', onSettingsLoaded)
   }, [clearPendingWrite, defaults, storageKey])
 
+  function clearDraftUrl() {
+    if (new URLSearchParams(window.location.search).get("draft") === "1") {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }
+
   const update = useCallback(
     (patch: Partial<T>) => {
+      clearDraftUrl();
       setSettings((prev) => {
         const next = { ...prev, ...patch };
         writeToStorage(next);
@@ -152,6 +163,7 @@ export function useSettings<T extends Record<string, unknown>>(
   );
 
   const reset = useCallback(() => {
+    clearDraftUrl();
     // Reset must win over any in-flight debounced write from a prior update.
     clearPendingWrite();
     latestRef.current = defaults;

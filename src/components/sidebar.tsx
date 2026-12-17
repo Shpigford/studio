@@ -4,14 +4,18 @@ import { useMobile } from '@/hooks/use-mobile'
 import { shortcutActions } from '@/lib/shortcut-actions'
 import { saveDesign } from '@/lib/saved-designs'
 import { copyImageToClipboard, nativeShare, canNativeShare } from '@/lib/share'
+import { ImageLinks } from './image-links'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
-import { Image, Link, Share2 } from 'lucide-react'
+import { Bookmark, Image, Link, Share, Share2 } from 'lucide-react'
 
 interface SidebarProps {
   children: React.ReactNode
   footer?: React.ReactNode
 }
+
+// Save and Share sit under the editor's own buttons and stay quieter than them.
+const quietButton = "flex h-8 max-md:h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm whitespace-nowrap text-text-secondary hover:bg-white/5 hover:text-white"
 
 function SaveDesignButton() {
   const [label, setLabel] = useState<string | null>(null)
@@ -24,7 +28,7 @@ function SaveDesignButton() {
       const settings = shortcutActions.getSettings?.()
       if (!settings) return
       saveDesign(toolId, settings, canvas).then((result) => {
-        setLabel(result === 'empty' ? 'Nothing to save' : result ? 'Saved!' : 'Already saved')
+        setLabel(result === 'empty' ? 'Nothing to save' : result ? 'Saved' : 'Already saved')
         setTimeout(() => setLabel(null), 1500)
         if (!result || result === 'empty') return
         window.dispatchEvent(new CustomEvent('studio:designs-changed'))
@@ -39,9 +43,9 @@ function SaveDesignButton() {
     <button
       type="button"
       onClick={() => shortcutActions.save?.()}
-      className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md text-xs text-text-muted hover:text-text-primary"
+      className={quietButton}
     >
-      {label ?? <>Save Design <Kbd>S</Kbd></>}
+      {label ?? <><Bookmark size={14} /> Save design <Kbd className="ml-0">S</Kbd></>}
     </button>
   )
 }
@@ -94,33 +98,34 @@ function ShareButton() {
     setOpen(false)
   }
 
-  const itemClass = "flex h-7 w-full items-center gap-2 rounded px-2 text-xs text-text-secondary hover:bg-white/8 hover:text-text-primary"
+  const itemClass = "flex h-9 max-md:h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-text-primary hover:bg-white/10 active:bg-white/15 focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
 
   const label =
-    status === 'copied-image' ? 'Image Copied!' :
-    status === 'copied-link' ? 'Link Copied!' :
-    status === 'shared' ? 'Shared!' :
-    status === 'failed' ? 'Failed' : null
+    status === 'copied-image' ? 'Image copied' :
+    status === 'copied-link' ? 'Link copied' :
+    status === 'shared' ? 'Shared' :
+    status === 'failed' ? 'Couldn’t copy' : null
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex h-7 w-full items-center justify-center gap-1.5 rounded-md text-xs text-text-muted hover:text-text-primary">
-          {label ?? 'Share'}
+        <button type="button" className={quietButton + " data-[state=open]:bg-white/10 data-[state=open]:text-white"}>
+          {label ?? <><Share size={14} /> Share</>}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-44 p-1">
+      <PopoverContent side="top" aria-label="Share" className="w-70 max-w-[calc(100vw-2rem)] max-h-[var(--radix-popover-content-available-height)] overflow-auto p-1.5 shadow-xl shadow-black/40">
         <button type="button" onClick={handleCopyImage} className={itemClass}>
-          <Image className="size-4 shrink-0" /> Copy Image
+          <Image className="size-4 shrink-0" /> Copy image
         </button>
         <button type="button" onClick={handleCopyLink} className={itemClass}>
-          <Link className="size-4 shrink-0" /> Copy Link <Kbd>C</Kbd>
+          <Link className="size-4 shrink-0" /> Copy link <Kbd>C</Kbd>
         </button>
         {canNativeShare() && (
           <button type="button" onClick={handleNativeShare} className={itemClass}>
             <Share2 className="size-4 shrink-0" /> Share…
           </button>
         )}
+        <ImageLinks tool={toolId} itemClass={itemClass} />
       </PopoverContent>
     </Popover>
   )
@@ -129,16 +134,17 @@ function ShareButton() {
 function SidebarInner({ children, footer }: SidebarProps) {
   return (
     <>
-      <div className="scrollbar-thin flex-1 overflow-y-auto p-4">
+      {/* The header already names the editor, so its heading stays for screen readers only. Sections space themselves, so a wrapper around them needs no gap. */}
+      <div className="scrollbar-thin flex-1 overflow-y-auto px-4 [&>h2:first-child]:sr-only [&>h2:first-child+*]:border-t-0 [&>div:not([data-state])]:gap-0!">
         {children}
       </div>
       {footer && (
-        <div className="shrink-0 border-t border-border-control p-4 pb-0">
+        <div className="shrink-0 border-t border-border-control px-4 pt-4">
           {footer}
         </div>
       )}
-      <div className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="flex gap-1">
+      <div className="shrink-0 px-4 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex gap-1.5">
           <SaveDesignButton />
           <ShareButton />
         </div>
@@ -218,11 +224,11 @@ function MobileDrawer({ children, footer }: SidebarProps) {
     >
       {/* Drag handle */}
       <div
-        className="flex cursor-grab touch-none items-center justify-center py-2.5 active:cursor-grabbing [&:active_.drag-bar]:bg-[#666]"
+        className="flex cursor-grab touch-none items-center justify-center py-2.5 active:cursor-grabbing [&:active_.drag-bar]:bg-[#888]"
         onTouchStart={(e) => onStart(e.touches[0].clientY)}
         onMouseDown={(e) => onStart(e.clientY)}
       >
-        <div className="drag-bar h-1 w-9 rounded-full bg-[#444] transition-colors" />
+        <div className="drag-bar h-1 w-9 rounded-full bg-[#555]" />
       </div>
       <SidebarInner footer={footer}>{children}</SidebarInner>
     </aside>
@@ -234,7 +240,7 @@ export function Sidebar({ children, footer }: SidebarProps) {
 
   if (!isMobile) {
     return (
-      <aside className="flex w-sidebar shrink-0 flex-col border-r border-border-control bg-sidebar">
+      <aside className="order-2 flex w-sidebar shrink-0 flex-col border-l border-border-control bg-sidebar">
         <SidebarInner footer={footer}>{children}</SidebarInner>
       </aside>
     )

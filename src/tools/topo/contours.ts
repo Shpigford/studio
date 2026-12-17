@@ -14,7 +14,7 @@ function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t
 }
 
-export function extractContours({ elevationField, width, height, levels }: Terrain) {
+export function extractContours({ elevationField, width, height, levels }: Terrain, segmentLimit = Infinity) {
   const contours: ContourPath[] = []
 
   const buckets = Array.from({ length: levels }, (): Segment[] => [])
@@ -54,6 +54,7 @@ export function extractContours({ elevationField, width, height, levels }: Terra
         const pts = getMarchingSquaresPoints(caseIndex, cellX, cellY, cellWidth, cellHeight, top, right, bottom, left)
 
         for (const seg of pts) {
+          if (--segmentLimit < 0) throw new RangeError("Too many segments. Reduce contourLevels.")
           buckets[level].push({ p1: seg.p1, p2: seg.p2, level: level / levels })
         }
       }

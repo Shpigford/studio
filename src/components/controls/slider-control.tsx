@@ -44,7 +44,7 @@ export function SliderControl({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-text-secondary">{label}</span>
+        <span className="text-sm text-text-secondary select-none">{label}</span>
         {editing ? (
           <input
             ref={inputRef}
@@ -58,12 +58,12 @@ export function SliderControl({
             }}
             onBlur={commitValue}
             size={Math.max(inputValue.length, 1)}
-            className="bg-transparent text-right font-mono text-xs tabular-nums text-text-tertiary border-b border-text-tertiary/40 outline-none selection:bg-white/20 selection:text-text-tertiary"
+            className="bg-transparent text-right font-mono text-xs tabular-nums text-text-primary border-b border-text-tertiary outline-none selection:bg-white/20 selection:text-text-primary"
             style={{ width: `${Math.max(inputValue.length, 1) + 1}ch` }}
           />
         ) : (
           <span
-            className="font-mono text-xs tabular-nums text-text-tertiary cursor-text"
+            className="font-mono text-xs tabular-nums text-text-primary cursor-text"
             onClick={() => {
               setInputValue(value.toFixed(decimals))
               setEditing(true)

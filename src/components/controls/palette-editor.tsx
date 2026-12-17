@@ -65,7 +65,7 @@ export function PaletteEditor({
           <Popover>
             <PopoverTrigger asChild>
               <button
-                className="h-7 w-7 shrink-0 cursor-pointer rounded-md border border-border-control"
+                className="h-7 w-7 shrink-0 cursor-pointer rounded-md border border-border-edge"
                 style={{ backgroundColor: entry.color }}
               />
             </PopoverTrigger>
@@ -91,7 +91,7 @@ export function PaletteEditor({
               onValueChange={([w]) => updateColor(i, { weight: w })}
             />
           </div>
-          <span className="w-7 shrink-0 text-right font-mono text-2xs tabular-nums text-text-tertiary">
+          <span className="w-7 shrink-0 text-right font-mono text-2xs tabular-nums text-text-secondary">
             {totalWeight > 0
               ? Math.round((entry.weight / totalWeight) * 100)
               : 0}

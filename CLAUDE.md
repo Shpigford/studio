@@ -4,9 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Unified Design Studio — a single web app consolidating 8 standalone generative art/design tools into one cohesive experience. Tools share UI components, theming, and utilities but each has its own canvas renderer and settings.
-
-Detailed specs live in `docs/PLAN.md`. Treat it as the source of truth for architecture decisions, tool specs, and implementation phases.
+Random Design combines nine browser editors at `/` and a developer playground at `/developers`. The API, MCP server and CLI share seeded image recipes with the editors. See `README.md` for current routes and commands. `docs/PLAN.md` covers the original browser tools.
 
 ## Stack
 
@@ -15,7 +13,8 @@ Detailed specs live in `docs/PLAN.md`. Treat it as the source of truth for archi
 - **react-router-dom v7** for path-based routing (`/blocks`, `/topo`, etc.)
 - **p5.js** (instance mode) for 7 tools, **Canvas 2D** for dither
 - **mp4-muxer** for video export, **react-colorful** for color pickers
-- **vitest** for utility tests
+- **Cloudflare Workers** for HTTP and MCP, **resvg** for PNGs
+- **vitest** for utility and render tests
 
 ## Commands
 
@@ -23,7 +22,8 @@ Detailed specs live in `docs/PLAN.md`. Treat it as the source of truth for archi
 npm run dev        # Vite dev server
 npm run build      # Production build
 npm run preview    # Preview production build
-npm run lint       # Lint
+npm run lint       # Type check
+npm run test:api   # Integration tests against the running preview
 npx tsc -b         # Type check (uses project references; `tsc --noEmit` checks nothing)
 npx vitest run     # Run all tests
 npx vitest run src/lib/color.test.ts  # Single test file
@@ -31,14 +31,14 @@ npx vitest run src/lib/color.test.ts  # Single test file
 
 ## Architecture
 
-### Layout: Three-column shell
-- **ToolSwitcher** (48px left rail) — vertical icon nav, stores last-used tool in localStorage
-- **Canvas Area** (flex: 1 center) — mounts p5/Canvas2D per tool
-- **Sidebar** (280px right) — scrollable controls with pinned footer for action buttons, varies per tool
+### Layout: Header, canvas, sidebar
+- **ToolSwitcher** (52px header) — the Mark and wordmark link home, the nine editors are a tab row, and Saved, API and About sit on the right. It stores the last-used tool in localStorage. On phones the tabs become a menu under the tool name.
+- **Canvas Area** (flex: 1 left) — mounts p5/Canvas2D per tool
+- **Sidebar** (280px right) — scrollable controls with pinned footer for action buttons, varies per tool. On phones it is a drawer under the canvas.
 
 ### Routing & Loading
 - Each tool is a lazy-loaded route (`/topo`, `/blocks`, etc.)
-- `/` redirects to last-used tool from localStorage
+- `/` lists all browser tools. `/developers` provides API, MCP and CLI examples. `/docs` serves the API guides from `worker/docs/` as HTML or Markdown. Use ordinary links to these server-rendered routes. `/llms.txt` indexes the guides and `/llms-full.txt` combines them.
 - Tool registry in `src/tools/registry.ts` maps tool IDs to lazy components
 
 ### Tool Structure
@@ -64,7 +64,7 @@ Reusable control components: `slider-control`, `select-control`, `color-control`
 
 ## Design Rules
 
-Dark theme. `bg-canvas: #000`, `bg-sidebar: #0a0a0a`, `text-primary: #ededed`.
+Dark theme. `bg-canvas: #000`, `bg-sidebar: #0a0a0a`, `text-primary: #ededed`. The editor shares its look with the home and API pages: Archivo for text, Geist Mono for numbers, and no color in the interface. All color comes from the artwork and the Mark.
 
 - No shadows, no gradients on UI, no cards — hierarchy through font size and color only
 - All borders: `1px solid`, `border-radius: 6px`

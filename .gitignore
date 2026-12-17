@@ -25,3 +25,7 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Local Cloudflare build and runtime
+.cloudflare/
+.wrangler/
