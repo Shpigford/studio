@@ -13,7 +13,11 @@ export default defineConfig({
       runWorkerFirst: ["/", "/v1", "/v1/*", "/mcp", "/docs", "/docs.md", "/docs/*", "/llms.txt", "/llms-full.txt"],
     },
     cache: { enabled: true },
-    observability: { enabled: true, traces: { enabled: true, headSamplingRate: 0.01 } },
+    observability: {
+      enabled: true,
+      redactQueryString: true,
+      traces: { enabled: true, headSamplingRate: 0.01 },
+    },
     env: {
       ASSETS: bindings.assets(),
       SNAPSHOTS: bindings.r2({ name: "random-design-snapshots" }),

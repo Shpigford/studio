@@ -5,10 +5,14 @@ node_modules
 dist
 dist-ssr
 
-# Environment
+# Local credentials and workspace data
 .env
-.env.local
-.env.*.local
+.env.*
+.dev.vars
+.dev.vars.*
+!.env.example
+!.dev.vars.example
+.context/
 
 # Editor
 .vscode/*

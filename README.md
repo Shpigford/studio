@@ -125,6 +125,8 @@ npm run dev
 
 Visit [the gallery](http://localhost:5173) or [the developer playground](http://localhost:5173/developers). Both use the local Worker.
 
+This repository is public. Local development uses simulated storage and requires no Cloudflare credentials. Keep private values out of `public/`, `VITE_*` variables and shared URLs. Remove snapshot deletion tokens from examples and bug reports.
+
 ```bash
 npm test
 npm run build

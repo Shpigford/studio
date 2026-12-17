@@ -20,7 +20,7 @@ Why not Next.js: Pure client-side canvas app. No SEO, no server data, no content
 
 ## Design Language (Based on Dither)
 
-Source: `/Users/joshpigford/Development/dither/packages/web/index.html`
+Source: `~/Development/dither/packages/web/index.html`
 
 ### Tailwind Config — Custom Theme
 
