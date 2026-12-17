@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { ChevronDown } from "lucide-react"
 import { type ImageTool } from "@/images/tools"
 import type { Recipe } from "@/images/recipes"
 
@@ -89,11 +90,12 @@ export function EditorControls({ selection: { tool, settings }, onChange }: {
             <output>{settings[name]}</output>
             <input type="range" min={values[0]} max={values[1]} step={values[2]}
               aria-label={label} value={settings[name]} onChange={e => change(name, e.target.valueAsNumber)} />
-          </> : (
+          </> : <>
             <select value={settings[name]} onChange={e => change(name, e.target.value)}>
               {values.map(v => <option key={v} value={v}>{String(v).replace(/([A-Z])/g, " $1")}</option>)}
             </select>
-          )}
+            <ChevronDown size={16} aria-hidden="true" />
+          </>}
         </label>
       ))}
     </div>
